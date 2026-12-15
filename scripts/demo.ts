@@ -10,7 +10,7 @@ import { createContext } from './bootstrap.js';
 
 const app = await createContext();
 const { PrismaService } = await import('../src/prisma/prisma.service.js');
-const { JobQueue } = await import('../src/jobs/job-queue.service.js');
+const { JobQueue, JobType } = await import('../src/jobs/job-queue.service.js');
 const { MockProvider } = await import('../src/provider/mock-provider.js');
 const { FakeShopeeApi } = await import('../src/channels/shopee/fake-shopee.api.js');
 const { FakeLazadaApi } = await import('../src/channels/lazada/fake-lazada.api.js');
@@ -152,7 +152,7 @@ try {
   await showProfit(lzOrder.id);
 
   // ---------------------------------------------------------------------------
-  h('7. Pricing: an admin override on Shopee is pushed; one that breaks 7x is refused');
+  h('7. Pricing: an admin override on Shopee is pushed; one below break-even is refused');
   const pricing = app.get(PricingService);
   const target = await variation('SHOPEE', 'ES-CN-D-1GB-5D');
   await pricing.setOverride(target.id, target.priceMyr.plus(1).toFixed(2), 'demo-admin');
@@ -162,7 +162,30 @@ try {
   await pricing.setOverride(target.id, null, 'demo-admin');
   await jobs.drain();
 
-  h('8. Report: profit by channel x destination (all demo runs so far)');
+  // ---------------------------------------------------------------------------
+  // The fake marketplaces live in this process only, so every payout has to land before
+  // the demo exits; otherwise a server started later would poll for settlements it can't see.
+  h('8. Payout: Shopee and Lazada settle the remaining orders, fees and refunds become final');
+  const returned = +(price * 0.4).toFixed(2);
+  shopee.escrow.set(sn2, {
+    escrow_amount: +(price * 0.86 - returned).toFixed(2), original_price: price, commission_fee: +(price * 0.1).toFixed(2),
+    service_fee: +(price * 0.02).toFixed(2), seller_transaction_fee: +(price * 0.02).toFixed(2), seller_return_refund: returned,
+  });
+  const lzGross = Number(lv.priceMyr) * 3;
+  lazada.finance.set(lzId, [
+    { transaction_number: `${run}-1`, fee_name: 'Item Price Credit', amount: lzGross.toFixed(2), order_no: lzId },
+    { transaction_number: `${run}-2`, fee_name: 'Commission', amount: (-lzGross * 0.08).toFixed(2), order_no: lzId },
+    { transaction_number: `${run}-3`, fee_name: 'Payment Fee', amount: (-lzGross * 0.02).toFixed(2), order_no: lzId },
+    { transaction_number: `${run}-4`, fee_name: 'Reversal Item Price', amount: (-Number(lv.priceMyr)).toFixed(2), order_no: lzId },
+  ]);
+  say(`settlement polls brought forward: ${await jobs.wake(JobType.SYNC_SETTLEMENT)}`);
+  await settle();
+  await showProfit(o2.id);
+  await showProfit(lzOrder.id);
+  const waiting = await prisma.job.count({ where: { type: JobType.SYNC_SETTLEMENT, status: { in: ['PENDING', 'RUNNING'] } } });
+  say(`settlement polls still waiting: ${waiting}`);
+
+  h('9. Report: profit by channel x destination (all demo runs so far)');
   const report = await app.get(ReportsService).profit({ from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 86_400_000), groupBy: ['channel', 'destination'] });
   console.table(report.rows);
   const rr = await app.get(ReportsService).refunds({ from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 86_400_000) });

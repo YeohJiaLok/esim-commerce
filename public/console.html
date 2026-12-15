@@ -5,167 +5,523 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>eSIM Commerce · Console</title>
 <style>
-  /* Palette: the dataviz reference instance (validated: adjacent CVD ΔE ≥ 11.8 light / 10.1 dark). */
-  .viz-root {
+  /* Data colours: the dataviz reference palette (validated: adjacent CVD ΔE ≥ 11.8 light / 10.1 dark).
+     Chrome colours: neutral greys, one accent, four reserved status colours. */
+  :root {
     color-scheme: light;
-    --page: #f9f9f9; --surface-1: #ffffff; --surface-2: #f3f3f3;
-    --text-primary: #191919; --text-secondary: #666666;
+    --page: #f4f5f7; --surface-1: #ffffff; --surface-2: #f8f9fb; --surface-3: #eef0f3;
+    --border: #e2e5ea; --border-strong: #cdd2da;
+    --text-primary: #151a22; --text-secondary: #5b6472; --text-tertiary: #8a93a1;
+    --accent: #1f6bd1; --accent-hover: #1a5cb5; --accent-soft: #e8f1fc; --accent-text: #1a5cb5; --on-accent: #ffffff;
     --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
     --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600; --series-5: #ee7fac;
     --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
     --on-fill: #ffffff; --on-fill-yellow: #0b0b0b;
     --neg: #ec4647; --pos: #257de0;
-    --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
-    --good-text: #006c10; --hatch: #c2c2c2; --edge: #191919;
+    --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+    --good-soft: #e8f6eb; --good-text: #006c10;
+    --warn-soft: #fff5dc; --warn-text: #865600;
+    --crit-soft: #fdecec; --crit-text: #b42324;
+    --info-soft: #e8f1fc; --info-text: #1a5cb5;
+    --hatch: #c2c2c2; --edge: #191919;
+    --shadow-sm: 0 1px 2px rgba(16,24,40,.05);
+    --shadow-lg: 0 24px 48px -12px rgba(16,24,40,.28);
+    --side-bg: #0f1521; --side-border: #0f1521; --side-text: #c6cdd9; --side-muted: #7d8798;
+    --side-hover: rgba(255,255,255,.05); --side-active: rgba(255,255,255,.09); --side-accent: #5aa2f5;
+    --radius: 10px;
   }
-  :root[data-theme="dark"] .viz-root {
+  :root[data-theme="dark"] {
     color-scheme: dark;
-    --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222;
-    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --page: #0f0f0f; --surface-1: #191919; --surface-2: #1e1e1e; --surface-3: #262626;
+    --border: #2b2b2b; --border-strong: #3b3b3b;
+    --text-primary: #efefef; --text-secondary: #a6a6a6; --text-tertiary: #7b7b7b;
+    --accent: #338ced; --accent-hover: #519ced; --accent-soft: rgba(51,140,237,.15); --accent-text: #84b9f3; --on-accent: #06121f;
     --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
     --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b;
     --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
-    --neg: #eb6263; --pos: #338ced; --good-text: #53c556; --hatch: #474747; --edge: #efefef;
+    --neg: #eb6263; --pos: #338ced;
+    --good-soft: rgba(10,172,35,.15); --good-text: #5fd068;
+    --warn-soft: rgba(251,179,21,.14); --warn-text: #f5c451;
+    --crit-soft: rgba(236,70,71,.16); --crit-text: #f39494;
+    --info-soft: rgba(51,140,237,.15); --info-text: #84b9f3;
+    --hatch: #474747; --edge: #efefef;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.5);
+    --shadow-lg: 0 24px 48px -12px rgba(0,0,0,.7);
+    --side-bg: #121212; --side-border: #232323;
   }
+
+  /* ---- base & shell: the page itself never scrolls, so there is no white overscroll ---- */
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh; }
-  header { display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: var(--surface-1); border-bottom: 1px solid var(--ring); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
-  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
-  header .sub { color: var(--text-secondary); font-size: 12px; }
-  nav { display: flex; gap: 4px; }
-  nav button, .seg button { border: 0; background: transparent; color: var(--text-secondary); padding: 6px 12px; border-radius: 8px; cursor: pointer; font: inherit; }
-  nav button[aria-selected="true"], .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; background: var(--page); overscroll-behavior: none; overflow: hidden; }
+  body { font: 13px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--text-primary); -webkit-font-smoothing: antialiased; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  a { color: var(--accent-text); }
+  code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-3); padding: 1px 5px; border-radius: 4px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--text-secondary); }
+  .app { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100vh; }
+
+  .side { background: var(--side-bg); border-right: 1px solid var(--side-border); color: var(--side-text); display: flex; flex-direction: column; min-height: 0; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 18px 18px 14px; }
+  .logo { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #2f80ed, #1b56b8); display: grid; place-items: center; color: #fff; }
+  .logo svg.i { width: 18px; height: 18px; }
+  .brand-name { color: #fff; font-weight: 650; font-size: 14px; letter-spacing: -.01em; }
+  :root[data-theme="dark"] .brand-name { color: var(--text-primary); }
+  .brand-sub { color: var(--side-muted); font-size: 11.5px; }
+  .nav { flex: 1; overflow: auto; padding: 6px 10px 12px; overscroll-behavior: contain; }
+  .nav-group { color: var(--side-muted); font-size: 10.5px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; padding: 16px 10px 6px; }
+  .nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; margin: 1px 0; border-radius: 7px; color: var(--side-text); text-decoration: none; position: relative; font-weight: 500; }
+  .nav a:hover { background: var(--side-hover); color: #fff; }
+  :root[data-theme="dark"] .nav a:hover { color: var(--text-primary); }
+  .nav a[aria-current="page"] { background: var(--side-active); color: #fff; }
+  :root[data-theme="dark"] .nav a[aria-current="page"] { color: var(--text-primary); }
+  .nav a[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--side-accent); }
+  .nav .ext { margin-left: auto; opacity: .5; }
+  .nav .ext svg.i { width: 13px; height: 13px; }
+  .nav-count { margin-left: auto; min-width: 20px; padding: 0 6px; height: 18px; border-radius: 9px; background: #d64545; color: #fff; font-size: 11px; font-weight: 650; display: inline-grid; place-items: center; }
+  .side-foot { border-top: 1px solid rgba(255,255,255,.07); padding: 12px 18px 16px; font-size: 12px; color: var(--side-muted); display: grid; gap: 4px; }
+  .side-foot b { color: var(--side-text); font-weight: 600; }
+  .env-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; background: rgba(251,179,21,.14); color: #f5c451; font-weight: 600; font-size: 11px; width: max-content; }
+
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .topbar { height: 56px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 24px; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+  .crumbs { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 13px; }
+  .crumbs .cur { color: var(--text-primary); font-weight: 600; }
+  .crumbs svg.i { width: 14px; height: 14px; color: var(--text-tertiary); }
   .spacer { flex: 1; }
-  input, select, .btn { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 10px; }
-  .btn { cursor: pointer; }
-  .btn.primary { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
-  main { padding: 20px 24px 60px; max-width: 1400px; margin: 0 auto; }
-  .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
-  .controls label { color: var(--text-secondary); font-size: 12px; display: flex; align-items: center; gap: 6px; }
-  .seg { display: inline-flex; background: var(--surface-1); border: 1px solid var(--ring); border-radius: 10px; padding: 2px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
-  .tile { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 12px; padding: 12px 14px; }
-  .tile .k { color: var(--text-secondary); font-size: 12px; }
-  .tile .v { font-size: 22px; font-weight: 650; margin-top: 2px; }
-  .tile .d { color: var(--text-secondary); font-size: 12px; }
-  .card { background: var(--surface-1); border: 1px solid var(--ring); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-  .card h2 { font-size: 15px; margin: 0 0 2px; }
-  .card h3 { font-size: 14px; margin: 0; }
-  .muted { color: var(--text-secondary); font-size: 12px; }
-  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
-  .grid-wrap { overflow-x: auto; padding: 8px 0 4px; }
+  .updated { color: var(--text-tertiary); font-size: 12px; margin-right: 4px; }
+  .content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--page); }
+  .page { max-width: 1440px; margin: 0 auto; padding: 28px 32px 56px; }
+
+  /* ---- controls ---- */
+  .btn { font: inherit; font-weight: 550; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--surface-1); color: var(--text-primary); cursor: pointer; white-space: nowrap; text-decoration: none; box-shadow: var(--shadow-sm); }
+  .btn:hover { background: var(--surface-2); border-color: var(--text-tertiary); }
+  .btn:focus-visible, .seg button:focus-visible, .nav a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, .conn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.warn { border-color: var(--warning); }
+  .btn.ghost { border-color: transparent; box-shadow: none; background: transparent; color: var(--text-secondary); }
+  .btn.ghost:hover { background: var(--surface-3); color: var(--text-primary); }
+  .btn.icon-btn { width: 32px; padding: 0; justify-content: center; }
+  .btn[disabled] { opacity: .6; cursor: progress; }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; }
+  .conn { font: inherit; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); cursor: default; font-weight: 550; font-size: 12px; margin-left: 4px; }
+  .conn .d { width: 8px; height: 8px; border-radius: 50%; background: var(--text-tertiary); }
+  .conn.ok .d { background: var(--good); box-shadow: 0 0 0 3px var(--good-soft); }
+  .conn.bad .d { background: var(--warning); box-shadow: 0 0 0 3px var(--warn-soft); }
+  select, input, textarea { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border-strong); border-radius: 7px; padding: 0 10px; height: 32px; }
+  textarea { height: auto; padding: 8px 10px; resize: vertical; width: 100%; }
+  .seg { display: inline-flex; background: var(--surface-3); border-radius: 8px; padding: 3px; gap: 2px; }
+  .seg button { font: inherit; font-weight: 550; border: 0; background: transparent; color: var(--text-secondary); height: 26px; padding: 0 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .seg button:hover { color: var(--text-primary); }
+  .seg button[aria-pressed="true"] { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 2px rgba(16,24,40,.12); }
+  .ctl { display: inline-flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 12px; font-weight: 550; }
+
+  /* ---- page structure ---- */
+  .ph { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  .ph h1 { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 650; letter-spacing: -.015em; }
+  .ph > div:first-child { flex: 1 1 480px; }
+  .ph p { margin: 4px 0 0; color: var(--text-secondary); max-width: 760px; }
+  .ph-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .toolbar { display: flex; gap: 16px 20px; align-items: center; flex-wrap: wrap; padding: 10px 14px; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 16px; box-shadow: var(--shadow-sm); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow-sm); position: relative; overflow: hidden; min-width: 0; }
+  .kpi::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: transparent; }
+  .kpi.good::before { background: var(--good); } .kpi.warn::before { background: var(--warning); } .kpi.crit::before { background: var(--critical); }
+  .kpi-l { color: var(--text-secondary); font-size: 12px; font-weight: 550; }
+  .kpi-v { font-size: 20px; font-weight: 650; letter-spacing: -.015em; margin-top: 6px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi-f { color: var(--text-tertiary); font-size: 12px; margin-top: 4px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; }
+  .cols-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); margin-bottom: 16px; min-width: 0; }
+  .cols > .card, .cols-3 > .card { margin-bottom: 0; }
+  .stack > * + * { margin-top: 16px; }
+  .card-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+  .card-h h2 { margin: 0; font-size: 14px; font-weight: 650; }
+  .card-h p { margin: 2px 0 0; color: var(--text-secondary); font-size: 12px; }
+  .card-b { padding: 16px 18px; }
+  .card-b.flush { padding: 0; }
+  .card-f { padding: 10px 18px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; background: var(--surface-2); border-radius: 0 0 var(--radius) var(--radius); }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 550; background: var(--surface-3); color: var(--text-secondary); white-space: nowrap; }
+  .badge .bd { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge.good { background: var(--good-soft); color: var(--good-text); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn-text); }
+  .badge.crit { background: var(--crit-soft); color: var(--crit-text); }
+  .badge.info { background: var(--info-soft); color: var(--info-text); }
+
+  /* ---- tables ---- */
+  .tbl-wrap { overflow: auto; }
+  .tbl-wrap.max { max-height: 520px; }
+  .tbl { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; }
+  .tbl th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); color: var(--text-secondary); font-weight: 600; font-size: 11.5px; text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .tbl td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl tbody tr:hover td { background: var(--surface-2); }
+  .tbl .r { text-align: right; }
+  .tbl td.r { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tbl .strong { font-weight: 650; }
+  .tbl .neg { color: var(--crit-text); }
+  .empty-row td { text-align: center; color: var(--text-secondary); padding: 28px 14px; }
+  .empty-row svg.i { vertical-align: -3px; margin-right: 6px; color: var(--good); }
+
+  /* ---- states ---- */
+  .alert { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius); border: 1px solid; margin-bottom: 16px; }
+  .alert svg.i { margin-top: 1px; }
+  .alert > div { flex: 1; }
+  .alert.crit { background: var(--crit-soft); border-color: color-mix(in srgb, var(--critical) 35%, transparent); color: var(--crit-text); }
+  .alert.crit b { color: var(--text-primary); }
+  .alert.crit div div { color: var(--text-secondary); }
+  .blank { text-align: center; padding: 56px 24px; background: var(--surface-1); border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+  .blank .bi { width: 44px; height: 44px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); display: inline-grid; place-items: center; margin-bottom: 12px; }
+  .blank .bi svg.i { width: 22px; height: 22px; }
+  .blank h3 { margin: 0 0 4px; font-size: 15px; }
+  .blank p { margin: 0 auto 16px; color: var(--text-secondary); max-width: 460px; }
+  .sk { background: linear-gradient(90deg, var(--surface-3) 0%, var(--surface-2) 50%, var(--surface-3) 100%); background-size: 200% 100%; animation: sk 1.3s ease-in-out infinite; border-radius: 6px; height: 12px; }
+  @keyframes sk { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+  /* ---- attention list ---- */
+  .att { list-style: none; margin: 0; padding: 0; }
+  .att li { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+  .att li:last-child { border-bottom: 0; }
+  .att .ai { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; flex: none; }
+  .att .ai.crit { background: var(--crit-soft); color: var(--crit-text); }
+  .att .ai.warn { background: var(--warn-soft); color: var(--warn-text); }
+  .att .ai.info { background: var(--info-soft); color: var(--info-text); }
+  .att .ai.good { background: var(--good-soft); color: var(--good-text); }
+  .att .at { flex: 1; min-width: 0; }
+  .att .at b { display: block; font-weight: 600; }
+  .att .at span { color: var(--text-secondary); font-size: 12px; }
+  .stat-list { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 0; }
+  .stat-list dt { color: var(--text-secondary); }
+  .stat-list dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ---- listing grid ---- */
+  .grid-wrap { overflow-x: auto; padding: 4px 0 8px; }
   .g { display: grid; gap: 2px; width: max-content; }
-  .g .h { color: var(--text-secondary); font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; align-self: end; }
-  .g .rl { color: var(--text-secondary); font-size: 12px; padding-right: 8px; text-align: right; white-space: nowrap; align-self: center; }
+  .g .h { color: var(--text-tertiary); font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; align-self: end; padding-bottom: 2px; }
+  .g .rl { color: var(--text-secondary); font-size: 12px; padding-right: 10px; text-align: right; white-space: nowrap; align-self: center; font-variant-numeric: tabular-nums; }
   .c { width: 34px; height: 30px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 650; cursor: default; position: relative; }
   .c.none { border: 1px dashed var(--grid); }
   .c.dropped { background: repeating-linear-gradient(45deg, var(--hatch) 0 1.5px, transparent 1.5px 6px); color: var(--text-secondary); }
   .c:hover { outline: 2px solid var(--text-primary); outline-offset: 1px; z-index: 2; }
-  .legend { display: grid; gap: 6px; margin-top: 10px; }
-  .li { display: grid; grid-template-columns: 30px minmax(200px, 1fr) 70px 140px 170px; gap: 10px; align-items: center; font-size: 12px; }
-  .sw { width: 26px; height: 20px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-weight: 650; font-size: 11px; }
-  .meter { display: flex; align-items: center; gap: 8px; }
+  .axis-note { color: var(--text-tertiary); font-size: 11.5px; margin-bottom: 6px; }
+  .sw { width: 28px; height: 20px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-weight: 650; font-size: 11px; }
+  .meter { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
   .meter .t { position: relative; width: 90px; height: 6px; background: var(--grid); border-radius: 3px; }
   .meter .f { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--text-secondary); }
   .meter .t::after { content: ""; position: absolute; right: -1px; top: -3px; bottom: -3px; width: 2px; background: var(--text-primary); }
-  .num { font-variant-numeric: tabular-nums; }
-  table { border-collapse: collapse; width: 100%; font-size: 12px; }
-  th { text-align: left; color: var(--text-secondary); font-weight: 600; border-bottom: 1px solid var(--axis); padding: 6px 8px; position: sticky; top: 0; background: var(--surface-1); }
-  td { border-bottom: 1px solid var(--grid); padding: 6px 8px; vertical-align: top; }
-  td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
-  .scroll { max-height: 480px; overflow: auto; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; border: 1px solid var(--ring); }
-  .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
-  .tip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--ring); box-shadow: 0 6px 24px rgba(0,0,0,0.18); border-radius: 10px; padding: 10px 12px; font-size: 12px; max-width: 340px; display: none; }
+  .ramp { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); margin: 4px 0 12px; }
+  .ramp .bar { width: 180px; height: 10px; border-radius: 3px; }
+  details.drop { margin-top: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+  details.drop summary { cursor: pointer; padding: 8px 12px; color: var(--text-secondary); font-weight: 550; font-size: 12px; }
+  details.drop ul { margin: 0; padding: 0 12px 10px 30px; color: var(--text-secondary); font-size: 12px; }
+  .legend-tbl { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+
+  /* ---- charts, tooltip, dialogs, toasts ---- */
+  .chart svg { display: block; }
+  .chart text { fill: var(--text-secondary); font-size: 12px; }
+  .chart .lbl { fill: var(--text-primary); font-weight: 600; }
+  .chart g[data-tip]:hover .bar { opacity: .82; }
+  .tip { position: fixed; pointer-events: none; z-index: 50; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); box-shadow: var(--shadow-lg); border-radius: 10px; padding: 10px 12px; font-size: 12px; max-width: 340px; display: none; }
   .tip b { font-size: 13px; }
-  .tip .kv { display: grid; grid-template-columns: auto auto; gap: 2px 14px; margin-top: 6px; }
+  .tip .kv { display: grid; grid-template-columns: auto auto; gap: 3px 16px; margin-top: 8px; }
   .tip .kv span:nth-child(odd) { color: var(--text-secondary); }
   .tip .kv span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
-  .err { background: color-mix(in srgb, var(--critical) 12%, var(--surface-1)); border: 1px solid var(--critical); border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; }
-  .empty { color: var(--text-secondary); padding: 24px; text-align: center; border: 1px dashed var(--axis); border-radius: 12px; }
-  svg text { fill: var(--text-secondary); font-size: 11px; }
-  svg .lbl { fill: var(--text-primary); font-weight: 600; }
-  details summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; margin-top: 10px; }
-  .ramp { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
-  .ramp .bar { width: 180px; height: 10px; border-radius: 3px; }
+  dialog { border: 1px solid var(--border); border-radius: 14px; padding: 0; background: var(--surface-1); color: var(--text-primary); box-shadow: var(--shadow-lg); width: min(460px, 92vw); }
+  dialog::backdrop { background: rgba(9,12,18,.5); }
+  .dlg-h { display: flex; gap: 14px; padding: 20px 22px 4px; }
+  .dlg-h h2 { margin: 0; font-size: 16px; font-weight: 650; }
+  .dlg-h p { margin: 4px 0 0; color: var(--text-secondary); }
+  .dlg-ic { width: 38px; height: 38px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center; flex: none; }
+  .dlg-b { padding: 16px 22px; }
+  .dlg-f { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 14px 14px; }
+  .field { display: grid; gap: 6px; font-weight: 550; font-size: 12px; color: var(--text-secondary); }
+  .field input { width: 100%; height: 36px; }
+  .field-err { color: var(--crit-text); font-size: 12px; margin-top: 6px; min-height: 1em; }
+  .toasts { position: fixed; right: 20px; bottom: 20px; display: grid; gap: 8px; z-index: 60; }
+  .toast { display: flex; align-items: center; gap: 10px; min-width: 280px; max-width: 420px; padding: 12px 14px; border-radius: 10px; background: var(--surface-1); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: tin .18s ease-out; }
+  .toast.good svg.i { color: var(--good); } .toast.crit svg.i { color: var(--critical); } .toast.info svg.i { color: var(--accent); }
+  @keyframes tin { from { transform: translateY(8px); opacity: 0; } }
+
+  /* ---- listing grouping: destination picker + detail ---- */
+  .rules { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border-radius: var(--radius); background: var(--info-soft); margin-bottom: 16px; font-size: 12.5px; line-height: 1.55; }
+  .rules svg.i { color: var(--info-text); margin-top: 2px; }
+  .lg { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .lg .card { margin-bottom: 0; }
+  .groups { position: sticky; top: 0; }
+  .gsearch { padding: 12px 12px 6px; }
+  .gsearch input, input.search { width: 100%; }
+  input.search { width: 280px; }
+  .glist { max-height: calc(100vh - 250px); overflow: auto; padding: 4px 8px 10px; overscroll-behavior: contain; }
+  .gi { display: grid; gap: 1px; width: 100%; text-align: left; font: inherit; color: var(--text-primary); background: transparent; border: 0; border-radius: 8px; padding: 9px 12px; cursor: pointer; position: relative; transition: background-color .15s ease; }
+  .gi:hover { background: var(--surface-2); }
+  .gi:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .gi[aria-selected="true"] { background: var(--accent-soft); }
+  .gi[aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--accent); }
+  .gn { font-weight: 600; }
+  .gm { color: var(--text-secondary); font-size: 12px; }
+  .warn-t { color: var(--warn-text); font-weight: 600; }
+  .gnone { color: var(--text-secondary); padding: 16px 12px; text-align: center; }
+  .hint { display: flex; align-items: center; gap: 6px; color: var(--text-tertiary); font-size: 12px; margin-bottom: 10px; }
+  .hint svg.i { width: 14px; height: 14px; }
+  .c, .tbl.legend tr { transition: opacity .18s ease; }
+  .c.dim { opacity: .18; }
+  .tbl.legend tr.dim { opacity: .4; }
+  .tbl.legend tr.hl td { background: var(--accent-soft); }
+  .tbl.legend tbody tr { cursor: default; }
+  .empty-row.info svg.i { color: var(--text-tertiary); }
+
+  /* ---- motion: navigation entrance, growing data, counting numbers. Off for reduced motion. ---- */
+  .nav a, .btn, .seg button, .kpi, .conn { transition: background-color .15s ease, color .15s ease, border-color .15s ease, box-shadow .2s ease, transform .2s ease; }
+  .btn:active { transform: translateY(1px); }
+  .kpi:hover { transform: translateY(-2px); box-shadow: 0 6px 16px -6px rgba(16,24,40,.18); }
+  .enter > * { animation: rise .38s cubic-bezier(.2,.7,.2,1) backwards; }
+  .enter > *:nth-child(2) { animation-delay: 40ms; } .enter > *:nth-child(3) { animation-delay: 80ms; }
+  .enter > *:nth-child(4) { animation-delay: 120ms; } .enter > *:nth-child(n+5) { animation-delay: 160ms; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  .animate .c:not(.none) { animation: pop .42s cubic-bezier(.2,.8,.2,1.2) backwards; animation-delay: calc(var(--d, 0) * 22ms); }
+  @keyframes pop { from { opacity: 0; transform: scale(.4); } }
+  .animate .meter .f { animation: fill .7s cubic-bezier(.2,.7,.2,1) .25s backwards; }
+  @keyframes fill { from { width: 0; } }
+  .animate .chart .bar { transform-box: fill-box; transform-origin: left center; animation: growx .7s cubic-bezier(.2,.7,.2,1) backwards; }
+  .animate .chart .bar.neg { transform-origin: right center; }
+  .animate .chart .bar.v { transform-origin: center bottom; animation-name: growy; }
+  .animate .chart .bar.v.neg { transform-origin: center top; }
+  @keyframes growx { from { transform: scaleX(0); } }
+  @keyframes growy { from { transform: scaleY(0); } }
+  .lg #gdetail > .card { animation: rise .3s cubic-bezier(.2,.7,.2,1) backwards; }
+  dialog[open] { animation: dlg .2s cubic-bezier(.2,.7,.2,1); }
+  @keyframes dlg { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+  .nav-count { animation: pop .3s ease backwards; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+  }
+
+  @media (max-width: 1000px) {
+    .app { grid-template-columns: 64px minmax(0, 1fr); }
+    .brand { justify-content: center; padding: 16px 0; }
+    .brand > div:last-child, .nav .nl, .nav .ext, .nav-group, .side-foot, .nav-count { display: none; }
+    .nav a { justify-content: center; }
+    .page { padding: 20px 16px 40px; }
+    .cols { grid-template-columns: 1fr; }
+    .lg { grid-template-columns: 1fr; }
+    .groups { position: static; }
+    .glist { max-height: 260px; }
+  }
   @media (forced-colors: active) { .c { border: 1px solid CanvasText; } }
 </style>
 </head>
 <body>
-<div class="viz-root" id="root">
-  <header>
-    <div>
-      <h1>eSIM Commerce · Console</h1>
-      <div class="sub">Listings, profit, refunds and safeguards across Website, Shopee MY and Lazada MY</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <span class="logo" data-icon="logo"></span>
+      <div><div class="brand-name">eSIM Commerce</div><div class="brand-sub">Operations console</div></div>
     </div>
-    <nav role="tablist">
-      <button role="tab" data-tab="listings" aria-selected="true">Listing grouping</button>
-      <button role="tab" data-tab="profit" aria-selected="false">Profit</button>
-      <button role="tab" data-tab="refunds" aria-selected="false">Refunds</button>
-      <button role="tab" data-tab="safeguards" aria-selected="false">Safeguards</button>
+    <nav class="nav" aria-label="Main">
+      <div class="nav-group">Dashboard</div>
+      <a href="#overview" data-route="overview"><span data-icon="home"></span><span class="nl">Overview</span></a>
+      <div class="nav-group">Catalogue</div>
+      <a href="#listings" data-route="listings"><span data-icon="grid"></span><span class="nl">Listing grouping</span></a>
+      <div class="nav-group">Finance</div>
+      <a href="#profit" data-route="profit"><span data-icon="chart"></span><span class="nl">Profit</span></a>
+      <a href="#refunds" data-route="refunds"><span data-icon="refund"></span><span class="nl">Refunds</span></a>
+      <div class="nav-group">Risk &amp; operations</div>
+      <a href="#safeguards" data-route="safeguards"><span data-icon="shield"></span><span class="nl">Safeguards</span><span class="nav-count" id="nav-count" hidden></span></a>
+      <div class="nav-group">Developer</div>
+      <a href="/docs" target="_blank" rel="noopener"><span data-icon="doc"></span><span class="nl">API reference</span><span class="ext" data-icon="external"></span></a>
+      <a href="/metrics" target="_blank" rel="noopener"><span data-icon="activity"></span><span class="nl">Prometheus metrics</span><span class="ext" data-icon="external"></span></a>
     </nav>
-    <div class="spacer"></div>
-    <form id="keyform" style="display:flex;gap:6px">
-      <input id="key" type="password" placeholder="Admin API key" aria-label="Admin API key" autocomplete="off" size="16">
-      <button class="btn" type="submit">Connect</button>
-    </form>
-    <button class="btn" id="theme" title="Toggle light/dark">◐</button>
-    <a class="btn" href="/docs" style="text-decoration:none">API docs</a>
-  </header>
-  <main>
-    <div id="error"></div>
-    <section id="tab-listings"></section>
-    <section id="tab-profit" hidden></section>
-    <section id="tab-refunds" hidden></section>
-    <section id="tab-safeguards" hidden></section>
-  </main>
-  <div class="tip" id="tip" role="tooltip"></div>
+    <div class="side-foot" id="side-foot"></div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="crumbs"><span id="crumb-group"></span><span data-icon="chev"></span><span class="cur" id="crumb-page"></span></div>
+      <div class="spacer"></div>
+      <span class="updated" id="updated"></span>
+      <button class="btn ghost icon-btn" id="refresh" type="button" title="Refresh data" aria-label="Refresh data"><span data-icon="refresh"></span></button>
+      <button class="btn ghost icon-btn" id="theme" type="button" title="Switch light / dark" aria-label="Switch between light and dark theme"><span id="theme-ic"></span></button>
+      <span class="conn" id="conn" role="status"><span class="d"></span><span id="conn-t">Connecting…</span></span>
+    </header>
+    <main class="content" id="content"><div class="page" id="view"></div></main>
+  </div>
 </div>
+<div class="tip" id="tip" role="tooltip"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<dialog id="askdlg" aria-labelledby="ask-t">
+  <form method="dialog">
+    <div class="dlg-h"><span class="dlg-ic" data-icon="edit"></span><div><h2 id="ask-t"></h2><p id="ask-d"></p></div></div>
+    <div class="dlg-b"><label class="field"><span id="ask-l"></span><textarea id="ask-v" rows="3" required></textarea></label></div>
+    <div class="dlg-f"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok" id="ask-ok"></button></div>
+  </form>
+</dialog>
+
 <script>
 'use strict';
+// ---- helpers --------------------------------------------------------------------
 const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rm = (v) => {
   if (v === null || v === undefined || v === '') return '–';
   const n = Number(v);
   return `${n < 0 ? '−' : ''}RM ${Math.abs(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
-const css = (name) => getComputedStyle($('#root')).getPropertyValue(name).trim();
+const usd = (v) => (v === null || v === undefined ? '–' : `USD ${Number(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const int = (v) => Number(v ?? 0).toLocaleString('en-MY');
+const when = (d) => (d ? new Date(d).toLocaleString('en-MY', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
+const day = (d) => (d ? new Date(d).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : '–');
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const CHANNEL = { SHOPEE: 'Shopee MY', LAZADA: 'Lazada MY', WEBSITE: 'Website' };
+const CHANNELS = ['SHOPEE', 'LAZADA', 'WEBSITE'];
+const ch = (c) => CHANNEL[c] ?? c;
+const sentence = (s) => String(s ?? '').toLowerCase().replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
 
-// ---- theme & key --------------------------------------------------------------
-const theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-document.documentElement.dataset.theme = theme;
+const ICONS = {
+  logo: '<path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><rect x="9" y="11" width="6" height="6" rx="1"/>',
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v11h5v-6h4v6h5V9"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M8 17v-5M13 17V7M18 17v-8"/>',
+  refund: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  doc: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  alert: '<path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
+  coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7"/><path d="M9 15v2c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.7-2.7-3-6-3"/>',
+  jobs: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+};
+const ic = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] ?? ''}</svg>`;
+const paintIcons = (root = document) => $$('[data-icon]', root).forEach((el) => (el.innerHTML = ic(el.dataset.icon)));
+paintIcons();
+
+// ---- UI building blocks -----------------------------------------------------------
+const head = (title, desc, actions = '') => `<div class="ph"><div><h1>${esc(title)}</h1><p>${desc}</p></div>${actions ? `<div class="ph-actions">${actions}</div>` : ''}</div>`;
+const kpi = (label, value, foot = '', tone = '') => `<div class="kpi ${tone}"><div class="kpi-l">${esc(label)}</div><div class="kpi-v num">${value}</div>${foot ? `<div class="kpi-f">${foot}</div>` : ''}</div>`;
+const badge = (text, kind = '', dot = false) => `<span class="badge ${kind}">${dot ? '<span class="bd"></span>' : ''}${esc(text)}</span>`;
+const card = (title, sub, body, { actions = '', flush = false, foot = '', id = '' } = {}) =>
+  `<section class="card"${id ? ` id="${id}"` : ''}><div class="card-h"><div><h2>${esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${actions}</div><div class="card-b${flush ? ' flush' : ''}">${body}</div>${foot ? `<div class="card-f">${foot}</div>` : ''}</section>`;
+const table = (cols, rows, empty, { max = true, emptyIcon = 'check' } = {}) =>
+  `<div class="tbl-wrap${max ? ' max' : ''}"><table class="tbl"><thead><tr>${cols.map((c) => `<th class="${c.r ? 'r' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${
+    rows.length
+      ? rows.map((r) => `<tr>${r.map((v, i) => `<td class="${cols[i].r ? 'r' : ''}">${v}</td>`).join('')}</tr>`).join('')
+      : `<tr class="empty-row ${emptyIcon}"><td colspan="${cols.length}">${ic(emptyIcon)}${empty}</td></tr>`
+  }</tbody></table></div>`;
+// Animated numbers: rendered final (so nothing is wrong without JS or with reduced motion), then counted up.
+const FMT = { rm: (v) => rm(v), int: (v) => int(Math.round(v)), usd: (v) => usd(v), x: (v) => `${v.toFixed(2)}×` };
+const cnt = (v, f) => `<span data-n="${Number(v)}" data-f="${f}">${FMT[f](Number(v))}</span>`;
+const cntMoney = (v) => (Number(v) < 0 ? `<span class="neg">${cnt(v, 'rm')}</span>` : cnt(v, 'rm'));
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
+function countUp(root) {
+  if (REDUCED.matches) return;
+  $$('[data-n]', root).forEach((el) => {
+    const target = Number(el.dataset.n), fmt = FMT[el.dataset.f], t0 = performance.now(), dur = 750;
+    if (!target) return;
+    const tick = (t) => {
+      const p = Math.min(1, (t - t0) / dur), e = 1 - (1 - p) ** 3;
+      el.textContent = fmt(p === 1 ? target : target * e);
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+const blank = (icon, title, text, action = '') => `<div class="blank"><div class="bi">${ic(icon)}</div><h3>${esc(title)}</h3><p>${text}</p>${action}</div>`;
+const seg = (name, options, value) =>
+  `<div class="seg" role="group" aria-label="${esc(name)}">${options.map(([v, l]) => `<button type="button" data-seg="${esc(name)}" data-v="${esc(v)}" aria-pressed="${v === value}">${esc(l)}</button>`).join('')}</div>`;
+const money = (v) => (Number(v) < 0 ? `<span class="neg">${rm(v)}</span>` : rm(v));
+const skeleton = () => `
+  <div class="ph"><div style="width:100%"><div class="sk" style="width:220px;height:22px"></div><div class="sk" style="width:420px;margin-top:10px"></div></div></div>
+  <div class="kpis">${'<div class="kpi"><div class="sk" style="width:50%"></div><div class="sk" style="width:70%;height:22px;margin-top:10px"></div></div>'.repeat(4)}</div>
+  <div class="card"><div class="card-b"><div class="sk" style="width:30%;margin-bottom:16px"></div><div class="sk" style="height:220px"></div></div></div>`;
+
+function toast(message, kind = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.innerHTML = `${ic(kind === 'good' ? 'check' : kind === 'crit' ? 'alert' : 'info')}<div>${esc(message)}</div>`;
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+function ask({ title, text, label, confirm }) {
+  const dlg = $('#askdlg');
+  $('#ask-t').textContent = title;
+  $('#ask-d').textContent = text;
+  $('#ask-l').textContent = label;
+  $('#ask-ok').textContent = confirm;
+  $('#ask-v').value = '';
+  dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok' ? $('#ask-v').value.trim() || null : null), { once: true }));
+}
+
+// ---- theme --------------------------------------------------------------------------
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('#theme-ic').innerHTML = ic(t === 'dark' ? 'sun' : 'moon');
+}
+setTheme(localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
 $('#theme').onclick = () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = next;
   localStorage.setItem('theme', next);
-  render();
+  setTheme(next);
+  render({ soft: true });
 };
-let apiKey = sessionStorage.getItem('adminKey') || '';
-$('#key').value = apiKey;
-$('#keyform').onsubmit = (e) => { e.preventDefault(); apiKey = $('#key').value.trim(); sessionStorage.setItem('adminKey', apiKey); cache.clear(); render(); };
+
+// ---- connection -----------------------------------------------------------------------
+// The console never asks for a key: the local server (NODE_ENV=development) hands it over.
+const apiKey = document.querySelector('meta[name="dev-admin-key"]')?.content || '';
+$('#side-foot').innerHTML = apiKey
+  ? `<span class="env-pill">● Development</span><span>Connected through the local server</span>`
+  : `<span><b>Local console</b></span><span>Runs with the server in development mode</span>`;
+
+function setConn(state) {
+  const el = $('#conn');
+  el.className = `conn ${state}`;
+  $('#conn-t').textContent = state === 'ok' ? 'Connected' : state === 'bad' ? 'Not connected' : 'Connecting…';
+}
 
 const cache = new Map();
 async function api(path, opts = {}) {
-  const res = await fetch(path, { ...opts, headers: { 'x-api-key': apiKey, 'x-actor': 'console', 'content-type': 'application/json', ...(opts.headers || {}) } });
+  let res;
+  try {
+    res = await fetch(path, { ...opts, headers: { 'x-api-key': apiKey, 'x-actor': 'console', 'content-type': 'application/json', ...(opts.headers || {}) } });
+  } catch {
+    throw Object.assign(new Error('Cannot reach the server. Is it running (npm start)?'), { status: 0 });
+  }
   const body = await res.json().catch(() => null);
-  if (res.status === 401) throw new Error('Enter the admin API key (ADMIN_API_KEY from .env) in the top bar.');
-  if (!res.ok) throw new Error(body?.message || `${res.status} ${res.statusText}`);
+  if (res.status === 401) {
+    setConn('bad');
+    throw Object.assign(new Error('The admin API key was not accepted.'), { status: 401 });
+  }
+  if (!res.ok) throw Object.assign(new Error([].concat(body?.message ?? `${res.status} ${res.statusText}`).join('; ')), { status: res.status });
+  setConn('ok');
   return body;
 }
-async function cached(path) {
+function cached(path) {
   if (!cache.has(path)) cache.set(path, api(path).catch((e) => { cache.delete(path); throw e; }));
   return cache.get(path);
 }
-function showError(e) { $('#error').innerHTML = e ? `<div class="err">${esc(e.message || e)}</div>` : ''; }
 
-// ---- tooltip ------------------------------------------------------------------
+// ---- tooltip --------------------------------------------------------------------------
 const tip = $('#tip');
 function bindTips(container, lookup) {
   container.addEventListener('mousemove', (ev) => {
     const el = ev.target.closest('[data-tip]');
-    if (!el) { tip.style.display = 'none'; return; }
+    if (!el || !container.contains(el)) { tip.style.display = 'none'; return; }
     tip.innerHTML = lookup(el.dataset.tip);
     tip.style.display = 'block';
     const w = tip.offsetWidth, h = tip.offsetHeight;
@@ -174,125 +530,261 @@ function bindTips(container, lookup) {
   });
   container.addEventListener('mouseleave', () => (tip.style.display = 'none'));
 }
+$('#content').addEventListener('scroll', () => (tip.style.display = 'none'), { passive: true });
 const kv = (pairs) => `<div class="kv">${pairs.map(([k, v]) => `<span>${esc(k)}</span><span>${v}</span>`).join('')}</div>`;
 
-// ---- tabs ---------------------------------------------------------------------
-let tab = location.hash.slice(1) || 'listings';
-document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; location.hash = tab; render(); }));
-async function render() {
-  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-  document.querySelectorAll('main > section').forEach((s) => (s.hidden = s.id !== `tab-${tab}`));
-  showError(null);
+// ---- routing --------------------------------------------------------------------------
+const ROUTES = {
+  overview: { group: 'Dashboard', title: 'Overview', render: renderOverview },
+  listings: { group: 'Catalogue', title: 'Listing grouping', render: renderListings },
+  profit: { group: 'Finance', title: 'Profit', render: renderProfit },
+  refunds: { group: 'Finance', title: 'Refunds', render: renderRefunds },
+  safeguards: { group: 'Risk & operations', title: 'Safeguards', render: renderSafeguards },
+};
+const currentRoute = () => (ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview');
+let seq = 0;
+async function render({ soft = false } = {}) {
+  const name = currentRoute(), route = ROUTES[name], mine = ++seq;
+  const live = () => mine === seq;
+  $$('.nav a[data-route]').forEach((a) => (a.dataset.route === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  $('#crumb-group').textContent = route.group;
+  $('#crumb-page').textContent = route.title;
+  document.title = `${route.title} · eSIM Commerce`;
+  const view = $('#view');
+  tip.style.display = 'none';
+  // Animations play on navigation only; soft re-renders (resize, theme, refresh) stay still.
+  view.classList.toggle('animate', !soft);
+  if (!soft) { view.classList.remove('enter'); view.innerHTML = skeleton(); $('#content').scrollTop = 0; }
   try {
-    if (tab === 'listings') await renderListings();
-    if (tab === 'profit') await renderProfit();
-    if (tab === 'refunds') await renderRefunds();
-    if (tab === 'safeguards') await renderSafeguards();
-  } catch (e) { showError(e); }
+    await route.render(view, live);
+    if (!live()) return;
+    $('#updated').textContent = `Updated ${new Date().toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' })}`;
+    if (!soft) {
+      void view.offsetWidth; // restart the entrance animation
+      view.classList.add('enter');
+      countUp(view);
+    }
+  } catch (e) {
+    if (!live()) return;
+    if (e.status === 401) {
+      view.innerHTML = head(route.title, 'Not connected to the admin API.') +
+        blank('key', 'The console runs with the local server', 'It connects by itself when the server runs in development mode (<code>NODE_ENV=development</code> in <code>.env</code>, the default). Start it with <code>npm start</code> and reload this page.', '<button class="btn primary" type="button" id="retry">Reload</button>');
+      $('#retry').onclick = () => location.reload();
+    } else {
+      view.innerHTML = head(route.title, '') + `<div class="alert crit">${ic('alert')}<div><b>Could not load this page</b><div>${esc(e.message)}</div></div><button class="btn sm" type="button" id="retry">Retry</button></div>`;
+      $('#retry').onclick = () => render();
+    }
+  }
+}
+addEventListener('hashchange', () => render());
+$('#refresh').onclick = () => { cache.clear(); render({ soft: true }); updateNavCount(); toast('Data refreshed', 'good'); };
+let resizeTimer;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => render({ soft: true }), 250); });
+const go = (route) => { if (location.hash.slice(1) === route) render(); else location.hash = route; };
+const bindSeg = (el, state, rerender) => $$('[data-seg]', el).forEach((b) => (b.onclick = () => { state[b.dataset.seg] = b.dataset.v; rerender(); }));
+function range(days) {
+  const to = new Date(Date.now() + 86400000);
+  const from = new Date(Date.now() - Number(days) * 86400000);
+  return `from=${from.toISOString()}&to=${to.toISOString()}`;
 }
 
-// ---- listing grouping ---------------------------------------------------------
-const L = { channel: 'SHOPEE', destination: 'ALL', colour: 'listing', view: 'grid' };
+async function updateNavCount() {
+  try {
+    const [status, issues, leaks, problems] = await Promise.all([api('/admin/provider/status'), api('/admin/reconciliation/issues?status=OPEN'), api('/admin/pricing/below-break-even'), api('/admin/jobs/problems')]);
+    const n = (status.purchasingPaused ? 1 : 0) + issues.length + leaks.length + problems.length;
+    const el = $('#nav-count');
+    el.hidden = n === 0;
+    el.textContent = n > 99 ? '99+' : String(n);
+  } catch { /* the page itself reports connection problems */ }
+}
+
+// ---- overview -----------------------------------------------------------------------
+async function renderOverview(el, live) {
+  const [prof, status, issues, leaks, problems, pending, ...grids] = await Promise.all([
+    api(`/admin/reports/profit?${range(30)}&groupBy=channel`),
+    api('/admin/provider/status'), api('/admin/reconciliation/issues?status=OPEN'), api('/admin/pricing/below-break-even'),
+    api('/admin/jobs/problems'), api('/admin/refunds/provider-credits/pending'),
+    ...CHANNELS.map((c) => cached(`/admin/listings/grid?channel=${c}`)),
+  ]);
+  if (!live()) return;
+  const sum = (k) => prof.rows.reduce((a, r) => a + Number(r[k]), 0);
+  const revenue = sum('revenue'), profit = sum('profit'), orders = sum('orders'), provisional = sum('provisionalOrders');
+  const low = status.lastBalanceUsd !== null && Number(status.lastBalanceUsd) < Number(status.lowBalanceThresholdUsd);
+  const atStake = issues.reduce((a, i) => a + Number(i.amountMyr ?? 0), 0);
+
+  const att = [];
+  if (status.purchasingPaused) att.push(['crit', 'pause', 'eSIM purchasing is paused', esc(status.pausedReason ?? 'Circuit breaker open'), 'safeguards']);
+  if (problems.length) att.push(['crit', 'jobs', `${problems.length} background job${problems.length > 1 ? 's' : ''} failing or dead`, 'Inspect and retry from the job list', 'safeguards']);
+  if (low) att.push(['warn', 'coins', 'Provider balance is low', `USD ${esc(status.lastBalanceUsd)}, below the USD ${esc(status.lowBalanceThresholdUsd)} alert threshold`, 'safeguards']);
+  if (issues.length) att.push(['warn', 'alert', `${issues.length} open reconciliation discrepanc${issues.length > 1 ? 'ies' : 'y'}`, `${rm(atStake)} at stake`, 'safeguards']);
+  if (leaks.length) att.push(['warn', 'alert', `${leaks.length} SKU${leaks.length > 1 ? 's' : ''} priced below break-even`, 'They lose money on every sale after channel fees', 'safeguards']);
+  if (pending.length) att.push(['info', 'refund', `${pending.length} provider credit${pending.length > 1 ? 's' : ''} to claim`, 'Refunded eSIMs the provider has not credited yet', 'refunds']);
+  const attention = att.length
+    ? `<ul class="att">${att.map(([tone, icon, title, text, route]) => `<li><span class="ai ${tone}">${ic(icon)}</span><div class="at"><b>${esc(title)}</b><span>${text}</span></div><button class="btn sm" type="button" data-go="${route}">Review</button></li>`).join('')}</ul>`
+    : `<ul class="att"><li><span class="ai good">${ic('check')}</span><div class="at"><b>All clear</b><span>Purchasing active, books reconciled, every SKU covers its cost.</span></div></li></ul>`;
+
+  el.innerHTML = `
+    ${head('Overview', 'Sales, profit and operational health across the website, Shopee MY and Lazada MY. Figures cover the last 30 days.', '<a class="btn" href="/docs" target="_blank" rel="noopener">' + ic('doc') + 'API reference</a>')}
+    <div class="kpis">
+      ${kpi('Revenue · 30 days', cnt(revenue, 'rm'), `${int(orders)} orders`)}
+      ${kpi('Profit · 30 days', cntMoney(profit), revenue ? `${((profit / revenue) * 100).toFixed(1)}% margin` : 'No sales yet', profit < 0 ? 'crit' : '')}
+      ${kpi('Orders on estimated fees', cnt(provisional, 'int'), 'Waiting for marketplace settlement')}
+      ${kpi('eSIM purchasing', status.purchasingPaused ? badge('Paused', 'crit', true) : badge('Active', 'good', true), status.purchasingPaused ? 'Circuit breaker open' : `${int(status.waitingPurchases)} purchases queued`, status.purchasingPaused ? 'crit' : 'good')}
+      ${kpi('Provider balance', status.lastBalanceUsd === null ? '–' : cnt(status.lastBalanceUsd, 'usd'), status.balanceCheckedAt ? `Checked ${esc(when(status.balanceCheckedAt))}` : 'Not checked yet', low ? 'warn' : '')}
+    </div>
+    <div class="cols" style="margin-bottom:16px">
+      ${card('Needs attention', 'Open items across safeguards and refunds', attention, { flush: true })}
+      ${card('Profit by channel', 'Last 30 days, after fees, provider cost and refunds', prof.rows.length ? '<div class="chart" id="ov-bars"></div>' : blank('chart', 'No orders yet', 'Run <code>npm run demo</code> to place sample orders on all three channels.'))}
+    </div>
+    <div class="cols-3">
+      ${grids.map((g, i) => {
+        const c = CHANNELS[i];
+        const limits = [g.policy.maxSkusPerListing ? `Max ${g.policy.maxSkusPerListing} SKUs` : 'No SKU limit', g.policy.maxPriceRatio ? `${g.policy.maxPriceRatio}× price range` : 'no price limit'].join(' · ');
+        return card(ch(c), esc(limits), `<dl class="stat-list"><dt>Listings</dt><dd>${int(g.totals.listings)}</dd><dt>SKUs listed</dt><dd>${int(g.totals.skus)}</dd><dt>Provider products dropped</dt><dd>${int(g.totals.dropped)}</dd><dt>Markup · channel fee</dt><dd>×${esc(g.pricing.markup)} · ${esc(g.pricing.channelFeePct)}%</dd></dl>`,
+          { actions: `<button class="btn sm" type="button" data-grid="${c}">View grid ${ic('arrow')}</button>` });
+      }).join('')}
+    </div>`;
+  $$('[data-go]', el).forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  $$('[data-grid]', el).forEach((b) => (b.onclick = () => { L.channel = b.dataset.grid; go('listings'); }));
+  const host = $('#ov-bars', el);
+  if (host) bars(host, prof.rows.map((r) => ({ label: ch(r.channel), value: Number(r.profit), row: r })), false);
+  const n = (status.purchasingPaused ? 1 : 0) + issues.length + leaks.length + problems.length;
+  $('#nav-count').hidden = n === 0;
+  $('#nav-count').textContent = String(n);
+}
+
+// ---- listing grouping -----------------------------------------------------------------
+const L = { channel: 'SHOPEE', colour: 'listing', view: 'grid', bucket: null, q: '', tq: '' };
 const SLOTS = 8;
 const TYPE = { DAILY_PACK: 'Day Pass', DATA_PACK: 'Data Plan' };
 const RAMP = ['#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1', '#519ced', '#338ced', '#257de0', '#2370cd', '#1b64be', '#1757ac', '#0f4a96', '#0e3d7e'];
+const bucketKey = (b) => `${b.destinationId}:${b.productType}`;
+const slotOf = (n) => ((n - 1) % SLOTS) + 1;
+const swatch = (n) => `<span class="sw" style="background:var(--series-${slotOf(n)});color:${slotOf(n) === 4 ? 'var(--on-fill-yellow)' : 'var(--on-fill)'}">L${n}</span>`;
 
-function seg(name, options, value) {
-  return `<div class="seg" role="group" aria-label="${esc(name)}">${options.map(([v, l]) => `<button data-seg="${esc(name)}" data-v="${esc(v)}" aria-pressed="${v === value}">${esc(l)}</button>`).join('')}</div>`;
-}
-
-async function renderListings() {
-  const el = $('#tab-listings');
+async function renderListings(el, live) {
   const data = await cached(`/admin/listings/grid?channel=${L.channel}`);
-  const dests = [...new Map(data.buckets.map((b) => [b.destinationId, b.destinationName])).entries()];
-  if (L.destination !== 'ALL' && !dests.some(([id]) => id === L.destination)) L.destination = 'ALL';
-  const buckets = data.buckets.filter((b) => L.destination === 'ALL' || b.destinationId === L.destination);
-  const maxRatio = data.policy.maxPriceRatio ? Number(data.policy.maxPriceRatio) : null;
+  if (!live()) return;
+  const buckets = [...data.buckets].sort((a, b) => a.destinationName.localeCompare(b.destinationName) || a.productType.localeCompare(b.productType));
+  if (!buckets.some((b) => bucketKey(b) === L.bucket)) L.bucket = buckets[0] ? bucketKey(buckets[0]) : null;
+  const p = data.policy;
+  const maxRatio = p.maxPriceRatio ? Number(p.maxPriceRatio) : null;
   const worst = Math.max(...data.buckets.flatMap((b) => b.listings.map((l) => Number(l.priceRatio))));
   const biggest = Math.max(...data.buckets.flatMap((b) => b.listings.map((l) => l.skus)));
+  const limits = [
+    `at most <b>${p.maxTiers} variation tiers</b> (data × days)`,
+    p.maxSkusPerListing ? `at most <b>${p.maxSkusPerListing} SKUs</b>` : '<b>no SKU limit</b>',
+    maxRatio ? `a highest price no more than <b>${maxRatio}×</b> its lowest` : '<b>no price-range limit</b>',
+  ];
 
   el.innerHTML = `
-    <div class="controls">
-      ${seg('channel', [['SHOPEE', 'Shopee MY'], ['LAZADA', 'Lazada MY'], ['WEBSITE', 'Website']], L.channel)}
-      <label>Destination <select id="dest"><option value="ALL">All destinations</option>${dests.map(([id, n]) => `<option value="${esc(id)}" ${id === L.destination ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-      <label>Colour by ${seg('colour', [['listing', 'Listing'], ['price', 'Price']], L.colour)}</label>
+    ${head('Listing grouping', 'How the provider catalogue becomes marketplace listings. Pick a destination on the left to see its grid: each coloured rectangle is one listing.')}
+    <div class="toolbar">
+      <span class="ctl">Channel ${seg('channel', CHANNELS.map((c) => [c, ch(c)]), L.channel)}</span>
+      <span class="ctl">Colour by ${seg('colour', [['listing', 'Listing'], ['price', 'Price']], L.colour)}</span>
+      <span class="spacer"></span>
       ${seg('view', [['grid', 'Grid'], ['table', 'Table']], L.view)}
     </div>
-    <div class="tiles">
-      <div class="tile"><div class="k">Listings</div><div class="v num">${data.totals.listings}</div><div class="d">${data.totals.products} provider products</div></div>
-      <div class="tile"><div class="k">SKUs listed</div><div class="v num">${data.totals.skus}</div><div class="d">largest listing ${biggest}${data.policy.maxSkusPerListing ? ` of ${data.policy.maxSkusPerListing} allowed` : ' (no limit)'}</div></div>
-      <div class="tile"><div class="k">Dropped</div><div class="v num">${data.totals.dropped}</div><div class="d">each with a reason (hatched cells)</div></div>
-      <div class="tile"><div class="k">Worst price ratio</div><div class="v num">${worst.toFixed(2)}×</div><div class="d">${maxRatio ? `limit ${maxRatio}× per listing` : 'no price-range limit'}</div></div>
-      <div class="tile"><div class="k">Pricing</div><div class="v num">×${esc(data.pricing.markup)}</div><div class="d">USD→MYR ${esc(data.pricing.usdToMyr)} · fees ${esc(data.pricing.channelFeePct)}%</div></div>
+    <div class="rules">${ic('info')}<div><b>${esc(ch(L.channel))} rules.</b> Every listing has ${limits[0]}, ${limits[1]}, and ${limits[2]}. The solver covers each destination’s grid with as few rectangles as those rules allow; a product that fits no rectangle is dropped, with the reason shown.</div></div>
+    <div class="kpis">
+      ${kpi('Listings', cnt(data.totals.listings, 'int'), `${int(data.totals.products)} provider products`)}
+      ${kpi('SKUs listed', cnt(data.totals.skus, 'int'), `Largest listing ${biggest}${p.maxSkusPerListing ? ` of ${p.maxSkusPerListing} allowed` : ' (no limit)'}`)}
+      ${kpi('Dropped', cnt(data.totals.dropped, 'int'), 'Each with a reason (hatched cells)', data.totals.dropped ? 'warn' : '')}
+      ${kpi('Worst price ratio', cnt(worst, 'x'), maxRatio ? `Limit ${maxRatio}× per listing` : 'No price-range limit', maxRatio && worst > maxRatio ? 'crit' : '')}
+      ${kpi('Pricing', `×${esc(data.pricing.markup)}`, `USD→MYR ${esc(data.pricing.usdToMyr)} · fees ${esc(data.pricing.channelFeePct)}%`)}
     </div>
     <div id="lbody"></div>`;
-
-  el.querySelectorAll('[data-seg]').forEach((b) => (b.onclick = () => { L[b.dataset.seg] = b.dataset.v; renderListings().catch(showError); }));
-  $('#dest', el).onchange = (e) => { L.destination = e.target.value; renderListings().catch(showError); };
+  const again = () => { el.classList.add('animate'); return renderListings(el, live).then(() => countUp(el)).catch((e) => toast(e.message, 'crit')); };
+  bindSeg(el, L, again);
 
   const body = $('#lbody', el);
+  if (L.view === 'table') { listingTable(body, buckets); return; }
+
+  body.innerHTML = `<div class="lg">
+    <section class="card groups">
+      <div class="card-h"><div><h2>Destinations</h2><p>${buckets.length} groups (destination × type)</p></div></div>
+      <div class="gsearch"><input id="gq" type="search" placeholder="Search destinations…" aria-label="Search destinations" value="${esc(L.q)}"></div>
+      <div class="glist" role="listbox" aria-label="Destination groups">${buckets.map((b) => {
+        const dropped = b.cells.filter((c) => !c.listing).length;
+        return `<button type="button" role="option" class="gi" data-b="${esc(bucketKey(b))}" data-name="${esc(b.destinationName.toLowerCase())}" aria-selected="${bucketKey(b) === L.bucket}">
+          <span class="gn">${esc(b.destinationName)} <span class="muted">· ${TYPE[b.productType]}</span></span>
+          <span class="gm">${b.listings.length} listing${b.listings.length > 1 ? 's' : ''} · ${b.cells.length - dropped} SKUs${dropped ? ` · <span class="warn-t">${dropped} dropped</span>` : ''}</span></button>`;
+      }).join('')}<div class="gnone" hidden>No destination matches.</div></div>
+    </section>
+    <div id="gdetail"></div>
+  </div>`;
+  const filter = () => {
+    const q = L.q.trim().toLowerCase();
+    let shown = 0;
+    $$('.gi', body).forEach((b) => { b.hidden = Boolean(q) && !b.dataset.name.includes(q); if (!b.hidden) shown++; });
+    $('.gnone', body).hidden = shown > 0;
+  };
+  const show = () => { el.classList.add('animate'); renderBucket($('#gdetail', body), buckets.find((x) => bucketKey(x) === L.bucket), maxRatio); };
+  $('#gq', body).oninput = (e) => { L.q = e.target.value; filter(); };
+  $$('.gi', body).forEach((btn) => (btn.onclick = () => {
+    L.bucket = btn.dataset.b;
+    $$('.gi', body).forEach((x) => x.setAttribute('aria-selected', String(x === btn)));
+    show();
+  }));
+  filter();
+  show();
+}
+
+function renderBucket(host, b, maxRatio) {
+  if (!b) { host.innerHTML = blank('grid', 'No products', 'This channel has nothing to list.'); return; }
+  const prices = b.cells.filter((c) => c.listing).map((c) => Number(c.priceMyr));
+  const lo = Math.log(Math.min(...prices)), hi = Math.log(Math.max(...prices));
+  const step = (p) => Math.round(((Math.log(p) - lo) / (hi - lo || 1)) * (RAMP.length - 1));
+  const at = new Map(b.cells.map((c) => [`${c.row}:${c.col}`, c]));
+  const owner = (r, ci) => { const c = at.get(`${r}:${b.cols[ci]}`); return c ? (c.listing ?? 'x') : null; };
   const cellsById = [];
-  if (L.view === 'table') {
-    body.innerHTML = `<div class="card"><div class="scroll"><table><thead><tr><th>Destination</th><th>Type</th><th>Product</th><th>Listing</th><th>SKU</th><th class="r">Price</th><th class="r">Cost</th><th class="r">Break-even</th><th class="r">Est. profit / sale</th></tr></thead><tbody>${buckets.flatMap((b) =>
-      b.cells.map((c) => `<tr><td>${esc(b.destinationName)}</td><td>${TYPE[b.productType]}</td><td>${esc(c.label)}</td><td>${c.listing ? `L${c.listing} ${esc(b.listings[c.listing - 1].title)}` : `<i>dropped:</i> ${esc(c.dropped)}`}</td><td>${esc(c.sku ?? '')}</td><td class="r">${rm(c.priceMyr)}</td><td class="r">${rm(c.costMyr)}</td><td class="r">${rm(c.breakEvenPriceMyr)}</td><td class="r">${rm(c.estimatedProfitMyr)}</td></tr>`)).join('')}</tbody></table></div></div>`;
-    return;
-  }
+  const cells = b.rows.map((rowLabel, r) => `<div class="rl">${esc(rowLabel)}</div>` + b.cols.map((col, ci) => {
+    const c = at.get(`${r}:${col}`);
+    if (!c) return `<div class="c none" title="Not offered by the provider"></div>`;
+    const id = cellsById.push(c) - 1;
+    if (!c.listing) return `<div class="c dropped" data-tip="${id}" data-l="x" style="--d:${r + ci}" aria-label="${esc(c.label)}: dropped">×</div>`;
+    // Listing rectangles: a 2px ink edge wherever the neighbour belongs to another listing.
+    const me = c.listing, edges = [];
+    if (owner(r - 1, ci) !== me) edges.push('inset 0 2px 0 var(--edge)');
+    if (owner(r + 1, ci) !== me) edges.push('inset 0 -2px 0 var(--edge)');
+    if (owner(r, ci - 1) !== me) edges.push('inset 2px 0 0 var(--edge)');
+    if (owner(r, ci + 1) !== me) edges.push('inset -2px 0 0 var(--edge)');
+    let bg, fg;
+    if (L.colour === 'listing') { bg = `var(--series-${slotOf(me)})`; fg = slotOf(me) === 4 ? 'var(--on-fill-yellow)' : 'var(--on-fill)'; }
+    else { const s = step(Number(c.priceMyr)); bg = RAMP[s]; fg = s >= 7 ? '#ffffff' : '#191919'; }
+    return `<div class="c" data-tip="${id}" data-l="${me}" style="--d:${r + ci};background:${bg};color:${fg};box-shadow:${edges.join(',') || 'none'}" aria-label="${esc(c.label)}: listing ${me}">${L.colour === 'listing' ? `L${me}` : ''}</div>`;
+  }).join('')).join('');
+  const dropped = b.cells.filter((c) => !c.listing);
+  const skus = b.cells.length - dropped.length;
+  const reasons = [...new Set(dropped.map((c) => c.dropped.replace(/^.*?: /, '')))];
+  const legend = `<table class="tbl legend"><thead><tr><th></th><th>Listing title</th><th class="r">SKUs</th><th class="r">Price range</th><th class="r">${maxRatio ? `Price ratio · limit ${maxRatio}×` : 'Price ratio'}</th></tr></thead><tbody>${b.listings.map((l) => {
+    const r = Number(l.priceRatio);
+    const meter = maxRatio
+      ? `<span class="meter" title="Highest price ÷ lowest price, against the ${maxRatio}× limit"><span class="t"><span class="f" style="width:${Math.min(100, (r / maxRatio) * 100)}%"></span></span><span class="num">${r.toFixed(2)}×</span></span>`
+      : `<span class="num">${r.toFixed(2)}×</span>`;
+    return `<tr data-l="${l.n}"><td>${swatch(l.n)}</td><td>${esc(l.title)}</td><td class="r">${l.skus}</td><td class="r">${rm(l.minPriceMyr)} – ${rm(l.maxPriceMyr).replace('RM ', '')}</td><td class="r">${meter}</td></tr>`;
+  }).join('')}</tbody></table>`;
 
-  body.innerHTML = buckets.map((b, bi) => {
-    const prices = b.cells.filter((c) => c.listing).map((c) => Number(c.priceMyr));
-    const lo = Math.log(Math.min(...prices)), hi = Math.log(Math.max(...prices));
-    const step = (p) => Math.round(((Math.log(p) - lo) / (hi - lo || 1)) * (RAMP.length - 1));
-    const at = new Map(b.cells.map((c) => [`${c.row}:${c.col}`, c]));
-    const owner = (r, ci) => { const c = at.get(`${r}:${b.cols[ci]}`); return c ? (c.listing ?? 'x') : null; };
-    const cells = b.rows.map((rowLabel, r) => `<div class="rl">${esc(rowLabel)}</div>` + b.cols.map((col, ci) => {
-      const c = at.get(`${r}:${col}`);
-      if (!c) return `<div class="c none" title="Not offered by the provider"></div>`;
-      const id = cellsById.push({ c, b }) - 1;
-      if (!c.listing) return `<div class="c dropped" data-tip="${id}" aria-label="${esc(c.label)}: dropped">×</div>`;
-      // Listing rectangles: a 2px ink edge wherever the neighbour belongs to another listing.
-      const me = c.listing, edges = [];
-      if (owner(r - 1, ci) !== me) edges.push('inset 0 2px 0 var(--edge)');
-      if (owner(r + 1, ci) !== me) edges.push('inset 0 -2px 0 var(--edge)');
-      if (owner(r, ci - 1) !== me) edges.push('inset 2px 0 0 var(--edge)');
-      if (owner(r, ci + 1) !== me) edges.push('inset -2px 0 0 var(--edge)');
-      let bg, fg;
-      if (L.colour === 'listing') {
-        const slot = ((me - 1) % SLOTS) + 1;
-        bg = `var(--series-${slot})`; fg = slot === 4 ? 'var(--on-fill-yellow)' : 'var(--on-fill)';
-      } else {
-        const s = step(Number(c.priceMyr)); bg = RAMP[s]; fg = s >= 7 ? '#ffffff' : '#191919';
-      }
-      return `<div class="c" data-tip="${id}" style="background:${bg};color:${fg};box-shadow:${edges.join(',') || 'none'}" aria-label="${esc(c.label)}: listing ${me}">${L.colour === 'listing' ? `L${me}` : ''}</div>`;
-    }).join('')).join('');
-    const dropped = b.cells.filter((c) => !c.listing);
-    const skus = b.cells.filter((c) => c.listing).length;
-    return `<div class="card">
-      <h3>${esc(b.destinationName)} · ${TYPE[b.productType]}</h3>
-      <div class="muted">${b.listings.length} listing${b.listings.length > 1 ? 's' : ''} · ${skus} SKUs${dropped.length ? ` · ${dropped.length} dropped` : ''} · rows: ${b.productType === 'DAILY_PACK' ? 'data per day' : 'total data'}, columns: days</div>
-      <div class="grid-wrap"><div class="g" style="grid-template-columns: auto repeat(${b.cols.length}, 34px)">
-        <div></div>${b.cols.map((d) => `<div class="h">${d}</div>`).join('')}
-        ${cells}
-      </div></div>
-      ${L.colour === 'price' ? `<div class="ramp">${rm(Math.exp(lo))}<div class="bar" style="background:linear-gradient(90deg, ${RAMP.join(',')})"></div>${rm(Math.exp(hi))} <span>(log scale, this group)</span></div>` : ''}
-      <div class="legend">${b.listings.map((l) => {
-        const slot = ((l.n - 1) % SLOTS) + 1;
-        const r = Number(l.priceRatio);
-        const meter = maxRatio
-          ? `<div class="meter" title="Highest price ÷ lowest price, against the ${maxRatio}× limit"><div class="t"><div class="f" style="width:${Math.min(100, (r / maxRatio) * 100)}%"></div></div><span class="num">${r.toFixed(2)}× / ${maxRatio}×</span></div>`
-          : `<span class="muted num">${r.toFixed(2)}× (no limit)</span>`;
-        return `<div class="li"><div class="sw" style="background:var(--series-${slot});color:${slot === 4 ? 'var(--on-fill-yellow)' : 'var(--on-fill)'}">L${l.n}</div><div>${esc(l.title)}</div><div class="num muted">${l.skus} SKUs</div><div class="num">${rm(l.minPriceMyr)} – ${rm(l.maxPriceMyr).replace('RM ', '')}</div>${meter}</div>`;
-      }).join('')}</div>
-      ${dropped.length ? `<details><summary>${dropped.length} dropped product${dropped.length > 1 ? 's' : ''} and why</summary><ul class="muted">${[...new Map(dropped.map((c) => [c.dropped.replace(/^.*?: /, ''), []])).keys()].map((reason) => `<li>${esc(reason)}: ${dropped.filter((c) => c.dropped.endsWith(reason)).map((c) => esc(c.label)).join(', ')}</li>`).join('')}</ul></details>` : ''}
-    </div>`;
-  }).join('') || '<div class="empty">No products.</div>';
+  host.innerHTML = card(`${b.destinationName} · ${TYPE[b.productType]}`, `Rows: ${b.productType === 'DAILY_PACK' ? 'data per day' : 'total data'} · columns: validity in days`,
+    `<div class="hint">${ic('info')}Hover a cell or a listing to highlight it; the tooltip shows price, cost and margin.</div>
+     <div class="grid-wrap"><div class="g" style="grid-template-columns: auto repeat(${b.cols.length}, 34px)"><div></div>${b.cols.map((d) => `<div class="h">${d}d</div>`).join('')}${cells}</div></div>
+     ${L.colour === 'price' ? `<div class="ramp">${rm(Math.exp(lo))}<div class="bar" style="background:linear-gradient(90deg, ${RAMP.join(',')})"></div>${rm(Math.exp(hi))} <span>(log scale, this group)</span></div>` : ''}
+     <div class="legend-tbl">${legend}</div>
+     ${dropped.length ? `<details class="drop"><summary>${dropped.length} dropped product${dropped.length > 1 ? 's' : ''} and why</summary><ul>${reasons.map((reason) => `<li>${esc(reason)}: ${dropped.filter((c) => c.dropped.endsWith(reason)).map((c) => esc(c.label)).join(', ')}</li>`).join('')}</ul></details>` : ''}`,
+    { actions: `<div class="badges">${badge(`${b.listings.length} listing${b.listings.length > 1 ? 's' : ''}`, 'info')}${badge(`${skus} SKUs`)}${dropped.length ? badge(`${dropped.length} dropped`, 'warn') : ''}</div>` });
 
-  bindTips(body, (i) => {
-    const { c, b } = cellsById[Number(i)];
+  // Linked highlighting: hovering a cell or a legend row spotlights that listing everywhere.
+  const items = $$('[data-l]', host);
+  const hl = (n) => items.forEach((x) => { x.classList.toggle('dim', n !== null && x.dataset.l !== n); x.classList.toggle('hl', n !== null && x.dataset.l === n); });
+  host.onmouseover = (e) => { const t = e.target.closest('[data-l]'); hl(t ? t.dataset.l : null); };
+  host.onmouseleave = () => hl(null);
+  bindTips($('.g', host), (i) => {
+    const c = cellsById[Number(i)];
     const l = c.listing ? b.listings[c.listing - 1] : null;
     return `<b>${esc(b.destinationName)} · ${esc(c.label)}</b>
       <div class="muted">${l ? `L${l.n} · ${esc(l.title)}` : `Dropped: ${esc(c.dropped)}`}</div>
       ${kv([
-        ['SKU', esc(c.sku ?? '–')],
+        ['Seller SKU', esc(c.sku ?? '–')],
         ['Price', rm(c.priceMyr) + (c.overridden ? ' (override)' : '')],
         ['Provider cost', `${rm(c.costMyr)} (USD ${esc(c.costUsd)})`],
         ['Break-even', rm(c.breakEvenPriceMyr)],
@@ -301,49 +793,71 @@ async function renderListings() {
   });
 }
 
-// ---- profit -------------------------------------------------------------------
-const P = { days: '30', groupBy: 'channel' };
-function range(days) {
-  const to = new Date(Date.now() + 86400000);
-  const from = new Date(Date.now() - Number(days) * 86400000);
-  return `from=${from.toISOString()}&to=${to.toISOString()}`;
+function listingTable(body, buckets) {
+  const all = buckets.flatMap((b) => b.cells.map((c) => ({
+    b, c, text: `${b.destinationName} ${TYPE[b.productType]} ${c.label} ${c.sku ?? ''} ${c.listing ? b.listings[c.listing - 1].title : c.dropped}`.toLowerCase(),
+  })));
+  const cols = [{ h: 'Destination' }, { h: 'Type' }, { h: 'Product' }, { h: 'Listing' }, { h: 'Seller SKU' }, { h: 'Price', r: true }, { h: 'Cost', r: true }, { h: 'Break-even', r: true }, { h: 'Est. profit / sale', r: true }];
+  body.innerHTML = card('Products', '&nbsp;', '<div id="ltbl"></div>', {
+    flush: true,
+    actions: `<input id="tq" type="search" class="search" placeholder="Search product, SKU or listing…" aria-label="Search products" value="${esc(L.tq)}">`,
+  });
+  const draw = () => {
+    const q = L.tq.trim().toLowerCase();
+    const rows = all.filter((x) => !q || x.text.includes(q)).map(({ b, c }) => [
+      esc(b.destinationName), TYPE[b.productType], esc(c.label),
+      c.listing ? `${swatch(c.listing)} ${esc(b.listings[c.listing - 1].title)}` : `${badge('Dropped', 'warn')} <span class="muted">${esc(c.dropped)}</span>`,
+      `<code>${esc(c.sku ?? '–')}</code>`, rm(c.priceMyr), rm(c.costMyr), rm(c.breakEvenPriceMyr), money(c.estimatedProfitMyr),
+    ]);
+    $('#ltbl', body).innerHTML = table(cols, rows, 'No product matches this search.', { max: false, emptyIcon: 'info' });
+    $('.card-h p', body).textContent = `${int(rows.length)} of ${int(all.length)} provider products on ${ch(L.channel)}`;
+  };
+  $('#tq', body).oninput = (e) => { L.tq = e.target.value; draw(); };
+  draw();
 }
-async function renderProfit() {
-  const el = $('#tab-profit');
+
+// ---- profit ---------------------------------------------------------------------------
+const P = { days: '30', groupBy: 'channel' };
+const GROUP = { channel: 'Channel', destination: 'Destination', day: 'Day' };
+async function renderProfit(el, live) {
   const [rep, tot] = await Promise.all([
     api(`/admin/reports/profit?${range(P.days)}&groupBy=${P.groupBy}`),
     api(`/admin/reports/profit?${range(P.days)}&groupBy=channel`),
   ]);
+  if (!live()) return;
   const sumOf = (k) => tot.rows.reduce((a, r) => a + Number(r[k]), 0);
   const t = { revenue: sumOf('revenue'), fees: sumOf('channelFees'), cost: sumOf('providerCost'), refunds: sumOf('buyerRefunds'), credits: sumOf('providerCredits'), profit: sumOf('profit'), orders: sumOf('orders'), prov: sumOf('provisionalOrders') };
+  const label = (r) => (P.groupBy === 'channel' ? ch(r.channel) : P.groupBy === 'day' ? day(r.day) : r[P.groupBy]);
   el.innerHTML = `
-    <div class="controls">
-      <label>Period ${seg('days', [['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['365', '12 months']], P.days)}</label>
-      <label>Group by ${seg('groupBy', [['channel', 'Channel'], ['destination', 'Destination'], ['day', 'Day']], P.groupBy)}</label>
+    ${head('Profit', 'Revenue less channel and payment fees, provider cost and buyer refunds, plus provider credits. Provider USD is converted at each order’s snapshot rate.')}
+    <div class="toolbar">
+      <span class="ctl">Period ${seg('days', [['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['365', '12 months']], P.days)}</span>
+      <span class="ctl">Group by ${seg('groupBy', Object.entries(GROUP), P.groupBy)}</span>
     </div>
-    <div class="tiles">
-      <div class="tile"><div class="k">Orders</div><div class="v num">${t.orders}</div><div class="d">${t.prov} still on estimated fees</div></div>
-      <div class="tile"><div class="k">Revenue</div><div class="v num">${rm(t.revenue)}</div></div>
-      <div class="tile"><div class="k">Channel & payment fees</div><div class="v num">${rm(t.fees)}</div></div>
-      <div class="tile"><div class="k">Provider cost</div><div class="v num">${rm(t.cost)}</div></div>
-      <div class="tile"><div class="k">Profit</div><div class="v num">${rm(t.profit)}</div><div class="d">${t.revenue ? `${((t.profit / t.revenue) * 100).toFixed(1)}% of revenue` : '–'}</div></div>
+    <div class="kpis">
+      ${kpi('Orders', cnt(t.orders, 'int'), `${int(t.prov)} still on estimated fees`)}
+      ${kpi('Revenue', cnt(t.revenue, 'rm'))}
+      ${kpi('Channel & payment fees', cnt(t.fees, 'rm'))}
+      ${kpi('Provider cost', cnt(t.cost, 'rm'))}
+      ${kpi('Profit', cntMoney(t.profit), t.revenue ? `${((t.profit / t.revenue) * 100).toFixed(1)}% of revenue` : '–', t.profit < 0 ? 'crit' : t.profit > 0 ? 'good' : '')}
     </div>
-    ${rep.rows.length === 0 ? `<div class="empty">No orders in this period. Run <code>npm run demo</code> to create sample orders across all three channels.</div>` : `
-    <div class="row">
-      <div class="card" style="flex:1 1 420px"><h2>Where the money went</h2><div class="muted">All orders in the period, MYR. Provider USD at each order's snapshot rate.</div><div id="wf"></div></div>
-      <div class="card" style="flex:1 1 420px"><h2>Profit by ${esc(P.groupBy)}</h2><div class="muted">${P.groupBy === 'day' ? 'Malaysia time, by order date' : 'Negative bars lose money'}</div><div id="bars"></div></div>
+    ${rep.rows.length === 0 ? blank('chart', 'No orders in this period', 'Run <code>npm run demo</code> to create sample orders across all three channels, or pick a longer period.') : `
+    <div class="cols" style="margin-bottom:16px">
+      ${card('Where the money went', 'From revenue to profit, all orders in the period (MYR)', '<div class="chart" id="wf"></div>')}
+      ${card(`Profit by ${GROUP[P.groupBy].toLowerCase()}`, P.groupBy === 'day' ? 'Malaysia time, by order date' : 'Bars left of the axis lose money', '<div class="chart" id="bars"></div>')}
     </div>
-    <div class="card"><h2>Table</h2><div class="scroll"><table><thead><tr><th>${esc(P.groupBy)}</th><th class="r">Orders</th><th class="r">Revenue</th><th class="r">Fees</th><th class="r">Buyer refunds</th><th class="r">Provider cost</th><th class="r">Provider credits</th><th class="r">Profit</th><th class="r">Margin</th></tr></thead><tbody>
-      ${rep.rows.map((r) => `<tr><td>${esc(r[P.groupBy])}</td><td class="r">${r.orders}</td><td class="r">${rm(r.revenue)}</td><td class="r">${rm(r.channelFees)}</td><td class="r">${rm(r.buyerRefunds)}</td><td class="r">${rm(r.providerCost)}</td><td class="r">${rm(r.providerCredits)}</td><td class="r"><b>${rm(r.profit)}</b></td><td class="r">${r.marginPct ?? '–'}%</td></tr>`).join('')}
-    </tbody></table></div><div class="muted" style="margin-top:8px">${esc(rep.note)}</div></div>`}`;
-  el.querySelectorAll('[data-seg]').forEach((b) => (b.onclick = () => { P[b.dataset.seg] = b.dataset.v; renderProfit().catch(showError); }));
+    ${card('Breakdown', `${rep.rows.length} ${GROUP[P.groupBy].toLowerCase()}${rep.rows.length > 1 ? 's' : ''}`, table(
+      [{ h: GROUP[P.groupBy] }, { h: 'Orders', r: true }, { h: 'Revenue', r: true }, { h: 'Fees', r: true }, { h: 'Buyer refunds', r: true }, { h: 'Provider cost', r: true }, { h: 'Provider credits', r: true }, { h: 'Profit', r: true }, { h: 'Margin', r: true }],
+      rep.rows.map((r) => [esc(label(r)), int(r.orders), rm(r.revenue), rm(r.channelFees), rm(r.buyerRefunds), rm(r.providerCost), rm(r.providerCredits), `<span class="strong">${money(r.profit)}</span>`, `${r.marginPct ?? '–'}%`]), ''),
+      { flush: true, foot: esc(rep.note) })}`}`;
+  bindSeg(el, P, () => { el.classList.add('animate'); renderProfit(el, live).then(() => countUp(el)).catch((e) => toast(e.message, 'crit')); });
   if (!rep.rows.length) return;
-  waterfall($('#wf', el), [['Revenue', t.revenue], ['Fees', t.fees], ['Buyer refunds', t.refunds], ['Provider cost', t.cost], ['Provider credits', t.credits]], t.profit);
-  bars($('#bars', el), rep.rows.map((r) => ({ label: String(r[P.groupBy]), value: Number(r.profit), row: r })), P.groupBy === 'day');
+  waterfall($('#wf', el), [['Revenue', t.revenue], ['Fees', -Math.abs(t.fees)], ['Buyer refunds', -Math.abs(t.refunds)], ['Provider cost', -Math.abs(t.cost)], ['Provider credits', t.credits]], t.profit);
+  bars($('#bars', el), rep.rows.map((r) => ({ label: String(label(r)), value: Number(r.profit), row: r })), P.groupBy === 'day');
 }
 
 function waterfall(host, steps, total) {
-  const W = 520, rowH = 30, pad = { l: 110, r: 90, t: 6 };
+  const W = Math.max(340, host.clientWidth), rowH = 36, pad = { l: 120, r: 104, t: 4 };
   const items = [...steps.filter(([, v]) => v !== 0), ['Profit', total, true]];
   let run = 0;
   const segs = items.map(([label, v, isTotal]) => {
@@ -354,107 +868,133 @@ function waterfall(host, steps, total) {
   const lo = Math.min(0, ...segs.flatMap((s) => [s.start, s.end])), hi = Math.max(...segs.flatMap((s) => [s.start, s.end]));
   const x = (v) => pad.l + ((v - lo) / (hi - lo || 1)) * (W - pad.l - pad.r);
   const H = pad.t + items.length * rowH + 4;
-  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Waterfall from revenue to profit">
+  host.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Waterfall from revenue to profit">
     <line x1="${x(0)}" x2="${x(0)}" y1="0" y2="${H}" stroke="${css('--axis')}" />
     ${segs.map((s, i) => {
       const y = pad.t + i * rowH, a = Math.min(x(s.start), x(s.end)), w = Math.max(2, Math.abs(x(s.end) - x(s.start)));
       const fill = s.isTotal ? css('--text-primary') : s.v >= 0 ? css('--pos') : css('--neg');
-      return `<g data-tip="${i}"><rect x="${pad.l - 110}" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>
-        <text x="${pad.l - 8}" y="${y + rowH / 2 + 4}" text-anchor="end">${esc(s.label)}</text>
-        <rect x="${a}" y="${y + 7}" width="${w}" height="${rowH - 14}" rx="3" fill="${fill}"/>
-        <text class="lbl" x="${Math.max(x(s.start), x(s.end)) + 6}" y="${y + rowH / 2 + 4}">${rm(s.v)}</text></g>`;
+      return `<g data-tip="${i}"><rect x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>
+        <text x="${pad.l - 10}" y="${y + rowH / 2 + 4}" text-anchor="end">${esc(s.label)}</text>
+        <rect class="bar${s.v < 0 ? ' neg' : ''}" style="animation-delay:${i * 80}ms" x="${a}" y="${y + 8}" width="${w}" height="${rowH - 16}" rx="3" fill="${fill}"/>
+        <text class="lbl" x="${Math.max(x(s.start), x(s.end)) + 8}" y="${y + rowH / 2 + 4}">${rm(s.v)}</text></g>`;
     }).join('')}</svg>`;
   bindTips(host, (i) => { const s = segs[Number(i)]; return `<b>${esc(s.label)}</b>${kv([['Amount', rm(s.v)], ['Running total', rm(s.end)]])}`; });
 }
 
 function bars(host, rows, vertical) {
   const vals = rows.map((r) => r.value), lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const W = Math.max(340, host.clientWidth);
   if (vertical) {
-    const W = 520, H = 220, pad = { l: 8, r: 8, t: 10, b: 28 }, bw = (W - pad.l - pad.r) / rows.length;
+    const H = 240, pad = { l: 8, r: 8, t: 10, b: 28 }, bw = (W - pad.l - pad.r) / rows.length;
     const y = (v) => pad.t + (1 - (v - lo) / (hi - lo || 1)) * (H - pad.t - pad.b);
-    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Profit by day">
+    host.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Profit by day">
       <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="${css('--axis')}"/>
-      ${rows.map((r, i) => `<g data-tip="${i}"><rect x="${pad.l + i * bw}" y="${pad.t}" width="${bw}" height="${H - pad.t - pad.b}" fill="transparent"/><rect x="${pad.l + i * bw + 1}" y="${Math.min(y(0), y(r.value))}" width="${Math.max(2, bw - 2)}" height="${Math.max(1, Math.abs(y(r.value) - y(0)))}" rx="2" fill="${r.value >= 0 ? css('--pos') : css('--neg')}"/></g>`).join('')}
+      ${rows.map((r, i) => `<g data-tip="${i}"><rect x="${pad.l + i * bw}" y="${pad.t}" width="${bw}" height="${H - pad.t - pad.b}" fill="transparent"/><rect class="bar v${r.value < 0 ? ' neg' : ''}" style="animation-delay:${i * 15}ms" x="${pad.l + i * bw + 1}" y="${Math.min(y(0), y(r.value))}" width="${Math.max(2, bw - 2)}" height="${Math.max(1, Math.abs(y(r.value) - y(0)))}" rx="2" fill="${r.value >= 0 ? css('--pos') : css('--neg')}"/></g>`).join('')}
       <text x="${pad.l}" y="${H - 8}">${esc(rows[0].label)}</text><text x="${W - pad.r}" y="${H - 8}" text-anchor="end">${esc(rows.at(-1).label)}</text></svg>`;
   } else {
-    const W = 520, rowH = 30, pad = { l: 110, r: 90 };
+    const rowH = 36, pad = { l: 120, r: 104 };
     const x = (v) => pad.l + ((v - lo) / (hi - lo || 1)) * (W - pad.l - pad.r);
     const H = rows.length * rowH + 4;
-    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Profit by group">
+    host.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Profit by group">
       <line x1="${x(0)}" x2="${x(0)}" y1="0" y2="${H}" stroke="${css('--axis')}"/>
-      ${rows.map((r, i) => `<g data-tip="${i}"><rect x="0" y="${i * rowH}" width="${W}" height="${rowH}" fill="transparent"/><text x="${pad.l - 8}" y="${i * rowH + rowH / 2 + 4}" text-anchor="end">${esc(r.label)}</text><rect x="${Math.min(x(0), x(r.value))}" y="${i * rowH + 7}" width="${Math.max(2, Math.abs(x(r.value) - x(0)))}" height="${rowH - 14}" rx="3" fill="${r.value >= 0 ? css('--pos') : css('--neg')}"/><text class="lbl" x="${Math.max(x(0), x(r.value)) + 6}" y="${i * rowH + rowH / 2 + 4}">${rm(r.value)}</text></g>`).join('')}</svg>`;
+      ${rows.map((r, i) => `<g data-tip="${i}"><rect x="0" y="${i * rowH}" width="${W}" height="${rowH}" fill="transparent"/><text x="${pad.l - 10}" y="${i * rowH + rowH / 2 + 4}" text-anchor="end">${esc(r.label.length > 16 ? `${r.label.slice(0, 15)}…` : r.label)}</text><rect class="bar${r.value < 0 ? ' neg' : ''}" style="animation-delay:${i * 80}ms" x="${Math.min(x(0), x(r.value))}" y="${i * rowH + 8}" width="${Math.max(2, Math.abs(x(r.value) - x(0)))}" height="${rowH - 16}" rx="3" fill="${r.value >= 0 ? css('--pos') : css('--neg')}"/><text class="lbl" x="${Math.max(x(0), x(r.value)) + 8}" y="${i * rowH + rowH / 2 + 4}">${rm(r.value)}</text></g>`).join('')}</svg>`;
   }
-  bindTips(host, (i) => { const r = rows[Number(i)].row; return `<b>${esc(rows[Number(i)].label)}</b>${kv([['Orders', r.orders], ['Revenue', rm(r.revenue)], ['Fees', rm(r.channelFees)], ['Provider cost', rm(r.providerCost)], ['Refunds', rm(r.buyerRefunds)], ['Credits', rm(r.providerCredits)], ['Profit', rm(r.profit)], ['Margin', `${r.marginPct ?? '–'}%`]])}`; });
+  bindTips(host, (i) => { const r = rows[Number(i)].row; return `<b>${esc(rows[Number(i)].label)}</b>${kv([['Orders', int(r.orders)], ['Revenue', rm(r.revenue)], ['Fees', rm(r.channelFees)], ['Provider cost', rm(r.providerCost)], ['Refunds', rm(r.buyerRefunds)], ['Credits', rm(r.providerCredits)], ['Profit', rm(r.profit)], ['Margin', `${r.marginPct ?? '–'}%`]])}`; });
 }
 
-// ---- refunds ------------------------------------------------------------------
-async function renderRefunds() {
-  const el = $('#tab-refunds');
+// ---- refunds --------------------------------------------------------------------------
+async function renderRefunds(el, live) {
   const [rep, pending] = await Promise.all([api(`/admin/reports/refunds?${range(365)}`), api('/admin/refunds/provider-credits/pending')]);
+  if (!live()) return;
   const s = (k) => rep.rows.reduce((a, r) => a + Number(r[k]), 0);
+  const sold = s('unitsSold'), refunded = s('unitsRefunded'), leakage = s('refundLeakageMyr');
   el.innerHTML = `
-    <div class="tiles">
-      <div class="tile"><div class="k">eSIMs sold (12 months)</div><div class="v num">${s('unitsSold')}</div></div>
-      <div class="tile"><div class="k">eSIMs refunded</div><div class="v num">${s('unitsRefunded')}</div><div class="d">${s('unitsSold') ? ((s('unitsRefunded') / s('unitsSold')) * 100).toFixed(1) : '0.0'}% refund rate</div></div>
-      <div class="tile"><div class="k">Paid back to buyers</div><div class="v num">${rm(s('buyerRefundedMyr'))}</div></div>
-      <div class="tile"><div class="k">Credited by provider</div><div class="v num">${rm(s('providerCreditedMyr'))}</div></div>
-      <div class="tile"><div class="k">Refund leakage</div><div class="v num">${rm(s('refundLeakageMyr'))}</div><div class="d">buyer refunds the provider did not cover</div></div>
+    ${head('Refunds', 'What buyers were paid back, what the provider credited, and the gap between the two. Buyer money and provider money are tracked separately. Last 12 months.')}
+    <div class="kpis">
+      ${kpi('eSIMs sold', cnt(sold, 'int'))}
+      ${kpi('eSIMs refunded', cnt(refunded, 'int'), `${sold ? ((refunded / sold) * 100).toFixed(1) : '0.0'}% refund rate`)}
+      ${kpi('Paid back to buyers', cnt(s('buyerRefundedMyr'), 'rm'))}
+      ${kpi('Credited by provider', cnt(s('providerCreditedMyr'), 'rm'))}
+      ${kpi('Refund leakage', cnt(leakage, 'rm'), 'Buyer refunds the provider did not cover', leakage > 0 ? 'warn' : '')}
     </div>
-    <div class="card"><h2>By destination</h2><table><thead><tr><th>Destination</th><th class="r">Sold</th><th class="r">Refunded</th><th class="r">Rate</th><th class="r">To buyers</th><th class="r">From provider</th><th class="r">Leakage</th><th class="r">Credits pending</th></tr></thead><tbody>
-      ${rep.rows.map((r) => `<tr><td>${esc(r.destination)}</td><td class="r">${r.unitsSold}</td><td class="r">${r.unitsRefunded}</td><td class="r">${r.refundRatePct}%</td><td class="r">${rm(r.buyerRefundedMyr)}</td><td class="r">${rm(r.providerCreditedMyr)}</td><td class="r">${rm(r.refundLeakageMyr)}</td><td class="r">${r.creditsPending}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No refunds yet.</td></tr>'}
-    </tbody></table></div>
-    <div class="card"><h2>Provider credits to claim</h2><div class="muted">Refunded eSIMs: ask provider support for a credit, then record it (POST /admin/refund-lines/:id/provider-credit).</div>
-      <div class="scroll"><table><thead><tr><th>Order</th><th>Channel</th><th>ICCID</th><th>Usage at refund</th><th>Since</th><th class="r">Buyer refund</th><th class="r">Our cost</th></tr></thead><tbody>
-      ${pending.map((p) => `<tr><td>${esc(p.orderNumber)}</td><td>${esc(p.channel)}</td><td>${esc(p.iccid ?? 'not issued')}</td><td>${esc(p.usageAtRefund)}</td><td>${esc(String(p.since).slice(0, 10))}</td><td class="r">${rm(p.buyerRefundMyr)}</td><td class="r">${p.costUsd ? `USD ${esc(p.costUsd)}` : '–'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nothing to claim.</td></tr>'}
-      </tbody></table></div></div>`;
+    ${card('Provider credits to claim', 'Refunded eSIMs: ask provider support for a credit, then record it with <code>POST /admin/refund-lines/:id/provider-credit</code>', table(
+      [{ h: 'Order' }, { h: 'Channel' }, { h: 'ICCID' }, { h: 'Usage at refund' }, { h: 'Refunded' }, { h: 'Buyer refund', r: true }, { h: 'Our cost', r: true }],
+      pending.map((p) => [`<span class="strong">${esc(p.orderNumber)}</span>`, badge(ch(p.channel)), p.iccid ? `<code>${esc(p.iccid)}</code>` : '<span class="muted">not issued</span>', badge(sentence(p.usageAtRefund), ['NOT_PURCHASED', 'NOT_INSTALLED'].includes(p.usageAtRefund) ? 'good' : 'warn'), esc(day(p.since)), rm(p.buyerRefundMyr), p.costUsd ? `USD ${esc(p.costUsd)}` : '–']),
+      'Nothing to claim.'), { flush: true, actions: pending.length ? badge(`${pending.length} pending`, 'info') : '' })}
+    ${card('By destination', 'Sold and refunded eSIMs, and the money on each side', table(
+      [{ h: 'Destination' }, { h: 'Sold', r: true }, { h: 'Refunded', r: true }, { h: 'Rate', r: true }, { h: 'To buyers', r: true }, { h: 'From provider', r: true }, { h: 'Leakage', r: true }, { h: 'Credits pending', r: true }],
+      rep.rows.map((r) => [esc(r.destination), int(r.unitsSold), int(r.unitsRefunded), `${r.refundRatePct}%`, rm(r.buyerRefundedMyr), rm(r.providerCreditedMyr), Number(r.refundLeakageMyr) > 0 ? `<span class="neg">${rm(r.refundLeakageMyr)}</span>` : rm(r.refundLeakageMyr), int(r.creditsPending)]),
+      'No refunds yet.'), { flush: true })}`;
 }
 
-// ---- safeguards ---------------------------------------------------------------
-const STATUS = { good: ['--good', '✓'], critical: ['--critical', '⏸'], warning: ['--warning', '!'] };
-const chip = (kind, label) => `<span class="chip"><span class="dot" style="background:var(${STATUS[kind][0]})"></span><span aria-hidden="true">${STATUS[kind][1]}</span>${esc(label)}</span>`;
-async function renderSafeguards() {
-  const el = $('#tab-safeguards');
+// ---- safeguards -----------------------------------------------------------------------
+async function renderSafeguards(el, live) {
   const [status, issues, leaks, alerts, problems] = await Promise.all([
     api('/admin/provider/status'), api('/admin/reconciliation/issues?status=OPEN'), api('/admin/pricing/below-break-even'), api('/admin/alerts'), api('/admin/jobs/problems'),
   ]);
+  if (!live()) return;
   const low = status.lastBalanceUsd !== null && Number(status.lastBalanceUsd) < Number(status.lowBalanceThresholdUsd);
   const atStake = issues.reduce((a, i) => a + Number(i.amountMyr ?? 0), 0);
   el.innerHTML = `
-    <div class="tiles">
-      <div class="tile"><div class="k">eSIM purchasing</div><div class="v">${status.purchasingPaused ? chip('critical', 'Paused') : chip('good', 'Active')}</div><div class="d">${status.purchasingPaused ? esc(status.pausedReason) : 'circuit breaker closed'}</div></div>
-      <div class="tile"><div class="k">Provider balance</div><div class="v num">${status.lastBalanceUsd === null ? '–' : `USD ${esc(status.lastBalanceUsd)}`}</div><div class="d">${low ? chip('warning', `below USD ${status.lowBalanceThresholdUsd}`) : status.balanceCheckedAt ? `checked ${esc(new Date(status.balanceCheckedAt).toLocaleString())}` : 'not checked yet'}</div></div>
-      <div class="tile"><div class="k">Purchases waiting</div><div class="v num">${status.waitingPurchases}</div></div>
-      <div class="tile"><div class="k">Open discrepancies</div><div class="v num">${issues.length}</div><div class="d">${rm(atStake)} at stake</div></div>
-      <div class="tile"><div class="k">SKUs below break-even</div><div class="v num">${leaks.length}</div></div>
-      <div class="tile"><div class="k">Dead / failing jobs</div><div class="v num">${problems.length}</div></div>
+    ${head('Safeguards', 'Controls that stop money leaking: the provider circuit breaker, daily reconciliation against the provider, the break-even price guard and the background job queue.',
+      `<button class="btn" type="button" id="bal">${ic('coins')}Check provider balance</button>
+       ${status.purchasingPaused ? `<button class="btn warn" type="button" id="resume">${ic('pause')}Resume purchasing…</button>` : ''}
+       <button class="btn primary" type="button" id="recon">${ic('refresh')}Run reconciliation</button>`)}
+    <div class="kpis">
+      ${kpi('eSIM purchasing', status.purchasingPaused ? badge('Paused', 'crit', true) : badge('Active', 'good', true), status.purchasingPaused ? esc(status.pausedReason) : 'Circuit breaker closed', status.purchasingPaused ? 'crit' : 'good')}
+      ${kpi('Provider balance', status.lastBalanceUsd === null ? '–' : cnt(status.lastBalanceUsd, 'usd'), low ? `Below the USD ${esc(status.lowBalanceThresholdUsd)} threshold` : status.balanceCheckedAt ? `Checked ${esc(when(status.balanceCheckedAt))}` : 'Not checked yet', low ? 'warn' : '')}
+      ${kpi('Purchases queued', cnt(status.waitingPurchases, 'int'))}
+      ${kpi('Open discrepancies', cnt(issues.length, 'int'), `${rm(atStake)} at stake`, issues.length ? 'warn' : '')}
+      ${kpi('SKUs below break-even', cnt(leaks.length, 'int'), 'After channel fees', leaks.length ? 'warn' : '')}
+      ${kpi('Failing / dead jobs', cnt(problems.length, 'int'), problems.length ? 'Need attention' : 'Queue healthy', problems.length ? 'crit' : '')}
     </div>
-    <div class="controls">
-      <button class="btn" id="bal">Check provider balance</button>
-      ${status.purchasingPaused ? '<button class="btn" id="resume">Resume purchasing…</button>' : ''}
-      <button class="btn primary" id="recon">Run provider reconciliation</button>
-      <span class="muted" id="sgmsg"></span>
-    </div>
-    <div class="card"><h2>Reconciliation: provider vs our records vs ledger</h2><div class="muted">Charged eSIMs we don't know, duplicates, eSIMs issued for units we gave up on, costs not booked, provider credits overdue.</div>
-      <div class="scroll"><table><thead><tr><th>Kind</th><th>Reference</th><th>Our eSIM</th><th class="r">At stake</th><th>What to do</th><th></th></tr></thead><tbody>
-      ${issues.map((i) => `<tr><td><b>${esc(i.kind.replaceAll('_', ' ').toLowerCase())}</b></td><td>${esc(i.providerOrderNo ?? i.reference)}</td><td>${esc(i.channelOrderNo ?? '')}</td><td class="r">${rm(i.amountMyr)}</td><td>${esc(i.details?.action ?? '')}</td><td><button class="btn" data-resolve="${esc(i.id)}">Resolve…</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No open discrepancies.</td></tr>'}
-      </tbody></table></div></div>
-    <div class="card"><h2>Prices below break-even</h2><div class="muted">After channel fees; overrides that a provider cost rise turned into a loss show up here.</div>
-      <div class="scroll"><table><thead><tr><th>Channel</th><th>SKU</th><th>Listing</th><th class="r">Price</th><th class="r">Break-even</th><th class="r">Est. profit / sale</th></tr></thead><tbody>
-      ${leaks.map((l) => `<tr><td>${esc(l.channel)}</td><td>${esc(l.sellerSku)}${l.overridden ? ' <span class="muted">(override)</span>' : ''}</td><td>${esc(l.listing)}</td><td class="r">${rm(l.priceMyr)}</td><td class="r">${rm(l.breakEvenPriceMyr)}</td><td class="r">${rm(l.estimatedProfitMyr)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Every active SKU covers its cost after fees.</td></tr>'}
-      </tbody></table></div></div>
-    <div class="row">
-      <div class="card" style="flex:1 1 420px"><h2>Recent alerts</h2>${alerts.length ? `<table><tbody>${alerts.slice(0, 20).map((a) => `<tr><td>${chip(a.level === 'error' ? 'critical' : 'warning', a.code)}</td><td>${esc(a.message)}</td><td class="muted">${esc(new Date(a.at).toLocaleTimeString())}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">None since this instance started.</div>'}</div>
-      <div class="card" style="flex:1 1 420px"><h2>Job problems</h2>${problems.length ? `<table><tbody>${problems.slice(0, 20).map((j) => `<tr><td>${esc(j.type)}</td><td>${esc(j.status)} · ${j.attempts} attempts</td><td class="muted">${esc((j.lastError ?? '').slice(0, 140))}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">Queue healthy.</div>'}</div>
+    ${card('Reconciliation', 'Provider records vs our orders vs the ledger: unknown charged eSIMs, duplicates, eSIMs issued for abandoned units, unbooked costs, overdue provider credits', table(
+      [{ h: 'Kind' }, { h: 'Reference' }, { h: 'Our order' }, { h: 'At stake', r: true }, { h: 'What to do' }, { h: '' }],
+      issues.map((i) => [badge(sentence(i.kind), 'warn'), `<code>${esc(i.providerOrderNo ?? i.reference)}</code>`, esc(i.channelOrderNo ?? '–'), rm(i.amountMyr), `<span class="muted">${esc(i.details?.action ?? '')}</span>`, `<button class="btn sm" type="button" data-resolve="${esc(i.id)}">Resolve…</button>`]),
+      'No open discrepancies.'), { flush: true, actions: issues.length ? badge(`${issues.length} open`, 'warn') : badge('Reconciled', 'good', true) })}
+    ${card('Prices below break-even', 'Overrides that a provider cost rise turned into a loss show up here', table(
+      [{ h: 'Channel' }, { h: 'Seller SKU' }, { h: 'Listing' }, { h: 'Price', r: true }, { h: 'Break-even', r: true }, { h: 'Est. profit / sale', r: true }],
+      leaks.map((l) => [badge(ch(l.channel)), `<code>${esc(l.sellerSku)}</code>${l.overridden ? ` ${badge('Override', 'info')}` : ''}`, esc(l.listing), rm(l.priceMyr), rm(l.breakEvenPriceMyr), money(l.estimatedProfitMyr)]),
+      'Every active SKU covers its cost after fees.'), { flush: true })}
+    <div class="cols">
+      ${card('Recent alerts', 'Raised by this server instance since it started', table(
+        [{ h: 'Level' }, { h: 'Alert' }, { h: 'Time', r: true }],
+        alerts.slice(0, 20).map((a) => [badge(a.level === 'error' ? 'Error' : 'Warning', a.level === 'error' ? 'crit' : 'warn', true), `<b>${esc(a.code)}</b><div class="muted">${esc(a.message)}</div>`, `<span class="muted">${esc(new Date(a.at).toLocaleTimeString('en-MY'))}</span>`]),
+        'No alerts.'), { flush: true })}
+      ${card('Job problems', 'Background jobs that keep failing or have given up', table(
+        [{ h: 'Job' }, { h: 'Status' }, { h: 'Last error' }],
+        problems.slice(0, 20).map((j) => [`<code>${esc(j.type)}</code>`, `${badge(sentence(j.status), j.status === 'DEAD' ? 'crit' : 'warn')} <span class="muted">${j.attempts} attempts</span>`, `<span class="muted">${esc((j.lastError ?? '').slice(0, 140))}</span>`]),
+        'Queue healthy.'), { flush: true })}
     </div>`;
-  const msg = (t) => ($('#sgmsg', el).textContent = t);
-  $('#bal', el).onclick = async () => { try { const r = await api('/admin/provider/check-balance', { method: 'POST' }); msg(`Balance USD ${r.balanceUsd}${r.resumed ? ' · purchasing resumed' : ''}`); renderSafeguards(); } catch (e) { showError(e); } };
-  $('#recon', el).onclick = async () => { try { msg('Reconciling…'); const r = await api('/admin/reconciliation/run', { method: 'POST', body: '{}' }); msg(`Scanned ${r.providerOrdersScanned} provider orders · ${Object.values(r.newIssues).reduce((a, b) => a + b, 0)} new issues`); setTimeout(renderSafeguards, 400); } catch (e) { showError(e); } };
+
+  const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { toast(e.message, 'crit'); } finally { btn.disabled = false; } };
+  const again = () => { renderSafeguards(el, live).catch((e) => toast(e.message, 'crit')); updateNavCount(); };
+  $('#bal', el).onclick = (e) => busy(e.currentTarget, async () => {
+    const r = await api('/admin/provider/check-balance', { method: 'POST' });
+    toast(`Provider balance USD ${r.balanceUsd}${r.resumed ? ' · purchasing resumed' : ''}`, 'good');
+    again();
+  });
+  $('#recon', el).onclick = (e) => busy(e.currentTarget, async () => {
+    const r = await api('/admin/reconciliation/run', { method: 'POST', body: '{}' });
+    const n = Object.values(r.newIssues).reduce((a, b) => a + b, 0);
+    toast(`Scanned ${r.providerOrdersScanned} provider orders · ${n} new issue${n === 1 ? '' : 's'}`, n ? 'info' : 'good');
+    setTimeout(again, 300);
+  });
   const resume = $('#resume', el);
-  if (resume) resume.onclick = async () => { const reason = prompt('Why is it safe to resume? (audited)'); if (!reason) return; try { await api('/admin/provider/resume', { method: 'POST', body: JSON.stringify({ reason }) }); renderSafeguards(); } catch (e) { showError(e); } };
-  el.querySelectorAll('[data-resolve]').forEach((b) => (b.onclick = async () => { const note = prompt('Resolution note (audited)'); if (!note) return; try { await api(`/admin/reconciliation/issues/${b.dataset.resolve}/resolve`, { method: 'POST', body: JSON.stringify({ note }) }); renderSafeguards(); } catch (e) { showError(e); } }));
+  if (resume) resume.onclick = async () => {
+    const reason = await ask({ title: 'Resume eSIM purchasing', text: 'Purchasing was paused by the circuit breaker. Resuming is audited.', label: 'Why is it safe to resume?', confirm: 'Resume purchasing' });
+    if (!reason) return;
+    busy(resume, async () => { await api('/admin/provider/resume', { method: 'POST', body: JSON.stringify({ reason }) }); toast('Purchasing resumed', 'good'); again(); });
+  };
+  $$('[data-resolve]', el).forEach((b) => (b.onclick = async () => {
+    const note = await ask({ title: 'Resolve discrepancy', text: 'Record what was done about it. The note is kept in the audit log.', label: 'Resolution note', confirm: 'Mark resolved' });
+    if (!note) return;
+    busy(b, async () => { await api(`/admin/reconciliation/issues/${b.dataset.resolve}/resolve`, { method: 'POST', body: JSON.stringify({ note }) }); toast('Discrepancy resolved', 'good'); again(); });
+  }));
 }
 
 render();
+updateNavCount();
 </script>
 </body>
 </html>

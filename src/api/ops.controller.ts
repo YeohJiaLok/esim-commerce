@@ -41,19 +41,30 @@ export class MetricsController {
 }
 
 /**
- * The back-office console (a static page; it asks for the admin API key and calls the
- * admin API from the browser, so it holds no privileges of its own).
+ * The back-office console (a static page that calls the admin API from the browser).
+ * It is a local tool and never asks for a key: in development (NODE_ENV=development) the
+ * server embeds the admin key so it connects on open. Elsewhere the key is never embedded.
  */
 @Controller('console')
 export class ConsoleController {
   private html: string | undefined;
+
+  constructor(private readonly config: AppConfig) {}
+
+  /** Development only: hand the page the admin key so nobody has to paste it locally. */
+  render(template: string): string {
+    const { NODE_ENV, ADMIN_API_KEY } = this.config.env;
+    if (NODE_ENV !== 'development') return template;
+    const escaped = ADMIN_API_KEY.replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`);
+    return template.replace('<head>', `<head>\n<meta name="dev-admin-key" content="${escaped}">`);
+  }
 
   @Get()
   @hidden()
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:")
   page() {
-    this.html ??= readFileSync(join(process.cwd(), 'public/console.html'), 'utf8');
+    this.html ??= this.render(readFileSync(join(process.cwd(), 'public/console.html'), 'utf8'));
     return this.html;
   }
 }

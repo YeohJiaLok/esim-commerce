@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ConsoleController } from '../../src/api/ops.controller.js';
+import type { AppConfig } from '../../src/config/app-config.js';
 import { ADMIN, TestApp, WEBSITE } from '../support/test-app.js';
 
 let t: TestApp;
@@ -65,6 +67,15 @@ describe('console and grouping grid', () => {
     expect(page.headers['content-security-policy']).toContain("default-src 'self'");
     expect(page.text).toContain('Listing grouping');
     expect(page.text).not.toContain('test-admin-key');
+    expect(page.text).not.toContain('<meta name="dev-admin-key"');
+  });
+
+  it('embeds the admin key only in local development, so the console connects on open', () => {
+    const page = (NODE_ENV: string) =>
+      new ConsoleController({ env: { NODE_ENV, ADMIN_API_KEY: 'k"<key>' } } as unknown as AppConfig).render('<html><head><title>x</title></head></html>');
+    expect(page('development')).toContain('<meta name="dev-admin-key" content="k&#34;&#60;key&#62;">');
+    expect(page('production')).not.toContain('dev-admin-key');
+    expect(page('test')).not.toContain('dev-admin-key');
   });
 });
 

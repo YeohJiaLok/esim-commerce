@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { AppConfig } from '../config/app-config.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
 import { providerSign } from './provider-signature.js';
 import { ProviderError, type CreateOrderRequest, type EsimProvider, type ProviderOrderInfo } from './provider.types.js';
 
@@ -171,6 +172,43 @@ export class MockProvider implements EsimProvider {
     this.orderCreatedEvent(o); // fills ICCID / QR / createdTime without sending anything
     this.orphans.push(o);
     return orderNo;
+  }
+
+  /**
+   * A real provider keeps its order history; this in-process stand-in loses it when the
+   * process restarts. In local development it rebuilds that history from the eSIMs we
+   * recorded, so a provider reconciliation after a restart (or after `npm run demo`)
+   * compares against what a real provider would return instead of flagging every eSIM
+   * as missing. Returns the number of orders restored.
+   */
+  async restoreIssued(prisma: PrismaService): Promise<number> {
+    const units = await prisma.esimUnit.findMany({
+      where: { providerOrderNo: { not: null }, iccid: { not: null }, issuedAt: { not: null } },
+      select: {
+        channelOrderNo: true, providerOrderNo: true, iccid: true, qrCode: true, imsi: true, msisdn: true, issuedAt: true, providerStatus: true,
+        orderItem: { select: { productCode: true } },
+        attempts: { select: { idempotencyKey: true, providerOrderNo: true } },
+      },
+    });
+    let restored = 0;
+    for (const u of units) {
+      const orderNo = u.providerOrderNo!;
+      if (this.byOrderNo.has(orderNo)) continue;
+      const key = u.attempts.find((a) => a.providerOrderNo === orderNo)?.idempotencyKey ?? `restored-${orderNo}`;
+      const order: MockOrder = {
+        idempotencyKey: key,
+        issueResult: 'success',
+        info: {
+          orderNo, channelOrderNo: u.channelOrderNo, productCode: u.orderItem.productCode, orderStatus: u.providerStatus ?? 'NOTACTIVE',
+          orderType: 'MULTIPLEMONTHS_AUTO', createdTime: iso(u.issuedAt!), qrCode: u.qrCode ?? undefined,
+          cardInfo: { iccid: u.iccid!, imsi: u.imsi ?? undefined, msisdn: u.msisdn ?? undefined },
+        },
+      };
+      this.byKey.set(key, order);
+      this.byOrderNo.set(orderNo, order);
+      restored++;
+    }
+    return restored;
   }
 
   reset(): void {

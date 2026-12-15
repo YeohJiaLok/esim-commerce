@@ -1,4 +1,4 @@
-import { Injectable, Module, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, Module, type OnApplicationBootstrap, type OnModuleInit } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
 import { AdminController } from './api/admin.controller.js';
@@ -37,16 +37,26 @@ import { OpsAlerts } from './safeguards/ops-alerts.js';
 import { ProviderAccountService } from './safeguards/provider-account.service.js';
 import { ReconciliationService } from './safeguards/reconciliation.service.js';
 
-/** In mock mode the simulated provider posts its webhooks straight into our intake. */
+/**
+ * In mock mode the simulated provider posts its webhooks straight into our intake, and in
+ * local development it gets back the order history a real provider would have kept.
+ */
 @Injectable()
-class MockProviderWiring implements OnModuleInit {
+class MockProviderWiring implements OnModuleInit, OnApplicationBootstrap {
+  private readonly logger = new Logger('MockProvider');
   constructor(
     private readonly config: AppConfig,
     private readonly mock: MockProvider,
     private readonly events: ProviderEventsService,
+    private readonly prisma: PrismaService,
   ) {}
   onModuleInit(): void {
     if (this.config.isMock) this.mock.setWebhookSink(async (body) => void (await this.events.receive(body)));
+  }
+  async onApplicationBootstrap(): Promise<void> {
+    if (!this.config.isMock || this.config.env.NODE_ENV !== 'development') return;
+    const n = await this.mock.restoreIssued(this.prisma);
+    if (n) this.logger.log(`restored ${n} previously issued provider orders (mock provider history)`);
   }
 }
 

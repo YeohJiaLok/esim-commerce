@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AppConfig } from '../../src/config/app-config.js';
+import { MockProvider } from '../../src/provider/mock-provider.js';
 import { ADMIN, TestApp, WEBSITE } from '../support/test-app.js';
 
 let t: TestApp;
@@ -148,5 +150,18 @@ describe('provider reconciliation', () => {
     await t.settle();
     const run = (await t.http.post('/admin/reconciliation/run').set(ADMIN).send({})).body;
     expect(run).toMatchObject({ providerOrdersScanned: 2, newIssues: {}, openIssues: 0 });
+  });
+
+  it('a restarted mock provider gets its order history back, like a real provider keeps it', async () => {
+    await place('RC-4', 'ES-SG-P-1GB-3D', 2);
+    await t.settle();
+    const units = await t.prisma.esimUnit.findMany({ where: { iccid: { not: null } }, select: { providerOrderNo: true, iccid: true } });
+    expect(units).toHaveLength(2);
+
+    const restarted = new MockProvider(new AppConfig());
+    expect(await restarted.restoreIssued(t.prisma)).toBe(2);
+    expect(await restarted.restoreIssued(t.prisma)).toBe(0); // idempotent
+    const { list } = await restarted.listOrders({ pageNum: 1, pageSize: 100, createdStartTime: '2000-01-01T00:00:00Z', createdEndTime: '2100-01-01T00:00:00Z' });
+    expect(list.map((o) => [o.orderNo, o.cardInfo?.iccid]).sort()).toEqual(units.map((u) => [u.providerOrderNo, u.iccid]).sort());
   });
 });

@@ -44,7 +44,7 @@ npm run demo                      # optional: narrated walkthrough (uses the see
 
 Without Docker: create the databases `esim` and `esim_test` in any PostgreSQL, then point `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` at them.
 
-The console asks for the admin API key (`ADMIN_API_KEY`, `change-me-admin` in `.env.example`) and keeps it for the browser tab only.
+The console never asks for a key. With `NODE_ENV=development` (the `.env.example` default) the server hands `ADMIN_API_KEY` to the page, so it connects on open. In any other environment the key is never put in the page, and the console only explains how to run it locally. The admin API itself always requires the key.
 
 `npm run setup` is idempotent; re-running it changes nothing. The seed loads `data/provider-products.json` (the pack's catalogue) through the same code path as a live provider sync. It then builds the listings for all three channels and, in mock mode, "publishes" the Shopee/Lazada listings to the in-process fake marketplaces so they have item and model ids.
 
@@ -365,8 +365,11 @@ The brief asks for a working system. These additions are what I would want befor
 
 ### 10.1 Back-office console: `/console`
 
-One static page ([`public/console.html`](public/console.html)) with no build step and no dependencies. It asks for the admin API key and calls the same admin API as everything else, so it holds no privileges of its own. It is served with a strict Content-Security-Policy.
+One static page ([`public/console.html`](public/console.html)) with no build step and no dependencies. It calls the same admin API as everything else with the admin API key, so it holds no privileges of its own. It is a local tool: the server hands it the key only in development, and never asks anyone to type one. A production console would sign in per user instead (see [next steps](#14-what-i-would-do-next)). It is served with a strict Content-Security-Policy.
 
+It is laid out like a back-office app: a sidebar, a top bar with the connection state, refresh and theme switch, and a content area that scrolls on its own. Pages show loading placeholders and empty states, audited actions use dialogs, and results appear as notifications.
+
+- **Overview:** 30-day revenue, profit and margin; purchasing state and provider balance; a "needs attention" list that links to the page that fixes each item; profit by channel; and a catalogue summary per channel.
 - **Listing grouping visualiser** (the most heavily weighted requirement, made visible). For each destination × type it draws the allowance × days grid:
   - every cell is a product, coloured and labelled by its listing (L1, L2 …);
   - each listing is outlined as the rectangle the solver chose;
@@ -379,7 +382,7 @@ One static page ([`public/console.html`](public/console.html)) with no build ste
   Switch channel to see the same catalogue as 34 Shopee, 10 Lazada and 10 website listings. The grid is served by `GET /admin/listings/grid`.
 - **Profit:** period and group-by controls, KPI tiles, a revenue → fees → refunds → cost → credits → profit waterfall, profit by channel, destination or day, and the table.
 - **Refunds:** refund rate, buyer refunds against provider credits, leakage, and the list of provider credits still to claim.
-- **Safeguards:** circuit-breaker state and balance, reconciliation issues with "resolve" (audited), SKUs below break-even, recent alerts, dead jobs.
+- **Safeguards:** circuit-breaker state and balance, reconciliation issues with "resolve" (audited), SKUs below break-even, recent alerts, dead jobs. The sidebar shows a count of open safeguard items.
 
 Colours come from a palette that was checked with a validator for colour-blind separation. Identity is never conveyed by colour alone: cells carry listing labels, and there are outlines and table views. Light and dark themes are both supported.
 
@@ -510,7 +513,7 @@ npm run typecheck && npm run lint
 - **Sparse tier grids are allowed** (China's data-plan listing has 1GB without 5 days). Both platforms let a variation combination be absent.
 - **Known upstream warning:** Prisma 7's query engine runs some nested reads in parallel inside a transaction, which makes `pg` print a deprecation warning. `pg` serialises them, so behaviour is correct.
 - **Provider list times:** `/order/list` time filters are sent as ISO-8601 UTC without milliseconds, the format of the provider's own examples. The reconciliation keeps one hour away from the window edges, so clock skew between our `issuedAt` and the provider's `createdTime` cannot cause false "missing" findings.
-- **Mock mode keeps the fake marketplaces in memory, per process.** After `npm run demo`, a separately started server does not know the demo's fake Shopee/Lazada orders, so their settlement polls show up under "job problems" in the console. With real marketplaces (live mode) this does not happen.
+- **Mock mode keeps the fake provider and marketplaces in memory, per process.** Two things keep that from leaking into the console. `npm run demo` ends with a payout step: Shopee and Lazada settle every demo order before the process exits, so no settlement poll is left for a server that can't see the fake orders. In local development the fake provider also rebuilds its order history from the eSIMs we recorded when it starts, as a real provider keeps its history, so a reconciliation after a restart doesn't flag every eSIM as missing. In live mode neither is needed.
 
 ## 14. What I would do next
 
