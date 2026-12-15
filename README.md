@@ -4,7 +4,7 @@ A TypeScript backend that sells an upstream provider's eSIMs on three channels. 
 
 ```
 npm run listings                # print the listing grouping for every channel (no database needed)
-npm run setup && npm run demo   # seed, then a narrated walkthrough of every scenario in the brief
+npm run setup                   # build, migrate, seed, then a narrated walkthrough of every scenario in the brief
 npm test                        # 132 tests: unit, property-based, integration, concurrency (real Postgres)
 npm run test:stress             # 1,000 orders x2 on 4 app instances: exactly one eSIM per unit
 ```
@@ -37,16 +37,16 @@ Requirements: Node.js ≥ 22.12 and PostgreSQL ≥ 14. The included `docker-comp
 cp .env.example .env              # defaults work as-is with docker compose
 docker compose up -d              # PostgreSQL 18 on :5432 (creates "esim" and "esim_test")
 npm ci
-npm run setup                     # prisma generate + build + migrate deploy + seed
+npm run setup                     # prisma generate + build + migrate deploy + seed + demo data (first run)
 npm start                         # API on http://localhost:3000, console on /console, docs on /docs
-npm run demo                      # optional: narrated walkthrough (uses the seeded DB)
+npm run demo                      # optional: run the walkthrough again (adds another day of orders)
 ```
 
 Without Docker: create the databases `esim` and `esim_test` in any PostgreSQL, then point `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` at them.
 
 The console never asks for a key. With `NODE_ENV=development` (the `.env.example` default) the server hands `ADMIN_API_KEY` to the page, so it connects on open. In any other environment the key is never put in the page, and the console only explains how to run it locally. The admin API itself always requires the key.
 
-`npm run setup` is idempotent; re-running it changes nothing. The seed loads `data/provider-products.json` (the pack's catalogue) through the same code path as a live provider sync. It then builds the listings for all three channels and, in mock mode, "publishes" the Shopee/Lazada listings to the in-process fake marketplaces so they have item and model ids.
+`npm run setup` is idempotent; re-running it changes nothing. On a fresh database it ends by running the demo (§10.1), so the console opens on a realistic trading day: orders on every channel, refunds, payouts and a few problems to fix. The seed loads `data/provider-products.json` (the pack's catalogue) through the same code path as a live provider sync. It then builds the listings for all three channels and, in mock mode, "publishes" the Shopee/Lazada listings to the in-process fake marketplaces so they have item and model ids.
 
 | Variable | Purpose |
 |---|---|
@@ -403,10 +403,10 @@ It is laid out like a back-office app: a sidebar, a top bar with the connection 
   - **editing**: click a SKU to set or clear its price (estimated profit and break-even update as you type; a price below break-even needs an explicit, audited confirmation) or to take it off sale; rename a listing with the pencil; **Regroup…** previews what the engine would change, then applies and publishes it. Cells mark admin prices, failed marketplace pushes and SKUs off sale.
   - **building a listing by hand**: **New listing** turns the grid into a selection surface. Drag a rectangle across cells (or click / Space to toggle one); cells in another pinned listing are locked. Live meters show SKUs against the channel limit, the price ratio against 7×, the tiers and the price range, turning amber near a limit and red over it. The server's dry run answers within a fraction of a second with either "Ready" or the exact rule broken ("The highest price is 7.31× the lowest; the limit is 7×. Drop the cheapest or the dearest SKUs."), and the grid recolours to show how the engine would regroup the rest of the bucket. A confirm dialog shows the impact and can publish straight away; the new listing flashes into place. Pinned listings carry a pin, with **Edit SKUs**, **Unpin** and **Delete** actions; engine listings get **Pin**. Escape cancels.
 
-  Switch channel to see the same catalogue as 34 Shopee, 10 Lazada and 10 website listings (35 Shopee after `npm run demo`, which adds one hand-built listing). The grid is served by `GET /admin/listings/grid`.
+  Switch channel to see the same catalogue as 34 Shopee, 10 Lazada and 10 website listings (35 Shopee once the demo data is loaded: it adds one hand-built listing). The grid is served by `GET /admin/listings/grid`.
 - **Profit:** period and group-by controls, KPI tiles, a revenue → fees → refunds → cost → credits → profit waterfall, profit by channel, destination or day, and the table.
 - **Refunds:** refund rate, buyer refunds against provider credits, leakage, and the list of provider credits still to claim.
-- **Safeguards:** circuit-breaker state and balance; reconciliation issues with "resolve" (audited); SKUs below break-even with "fix price"; dead jobs with "retry"; and the alert history. The sidebar shows a count of open safeguard items. `npm run demo` leaves a normal trading day's problems here on purpose, so the page has real things to show and fix:
+- **Safeguards:** circuit-breaker state and balance; reconciliation issues with "resolve" (audited); SKUs below break-even with "fix price"; dead jobs with "retry"; and the alert history. The sidebar shows a count of open safeguard items. The demo data leaves a normal trading day's problems here on purpose, so the page has real things to show and fix:
   - two reconciliation discrepancies (a provider order whose response was lost, and a second eSIM issued for a delivered unit);
   - a campaign price on Shopee that a 35% provider cost rise turned into a loss;
   - a Shopee price push refused because the model is in a Flash Sale (a dead job: retry it, the sale has ended in the server's fake Shopee);

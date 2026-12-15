@@ -2,7 +2,8 @@
  * Narrated walkthrough of the brief's scenarios against the seeded database, with the
  * in-process provider and marketplace fakes (INTEGRATION_MODE=mock).
  *
- *   npm run setup && npm run demo
+ *   npm run setup      (runs it once, on a fresh database)
+ *   npm run demo       (any time after: adds another day)
  *
  * Every run uses fresh order numbers, so it can be repeated.
  */
@@ -39,6 +40,18 @@ const refunds = app.get(RefundService);
 const ledger = app.get(LedgerService);
 const ordersQuery = app.get(OrdersQueryService);
 provider.autoEmit = false;
+
+// `npm run setup` passes --if-empty: it loads the demo once, on a fresh mock-mode database,
+// so the console opens on a trading day. Re-running setup then changes nothing.
+if (process.argv.includes('--if-empty')) {
+  const { AppConfig } = await import('../src/config/app-config.js');
+  const reason = !app.get(AppConfig).isMock ? 'live integrations' : (await prisma.order.count()) > 0 ? 'orders already on file' : null;
+  if (reason) {
+    console.log(`Demo data not loaded (${reason}). Run \`npm run demo\` to add another day.`);
+    await app.close();
+    process.exit(0);
+  }
+}
 
 const run = Date.now().toString(36).toUpperCase();
 const h = (s: string) => console.log(`\n\x1b[1m== ${s} ==\x1b[0m`);

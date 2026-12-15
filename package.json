@@ -14,7 +14,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:reset": "prisma migrate reset --force",
     "seed": "node --enable-source-maps dist/scripts/seed.js",
-    "setup": "npm run build && npm run db:migrate && npm run seed",
+    "setup": "npm run build && npm run db:migrate && npm run seed && node --enable-source-maps dist/scripts/demo.js --if-empty",
     "listings": "tsx scripts/print-listings.ts",
     "demo": "node --enable-source-maps dist/scripts/demo.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
