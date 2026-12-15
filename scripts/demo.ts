@@ -1,0 +1,172 @@
+/**
+ * Narrated walkthrough of the brief's scenarios against the seeded database, with the
+ * in-process provider and marketplace fakes (INTEGRATION_MODE=mock).
+ *
+ *   npm run setup && npm run demo
+ *
+ * Every run uses fresh order numbers, so it can be repeated.
+ */
+import { createContext } from './bootstrap.js';
+
+const app = await createContext();
+const { PrismaService } = await import('../src/prisma/prisma.service.js');
+const { JobQueue } = await import('../src/jobs/job-queue.service.js');
+const { MockProvider } = await import('../src/provider/mock-provider.js');
+const { FakeShopeeApi } = await import('../src/channels/shopee/fake-shopee.api.js');
+const { FakeLazadaApi } = await import('../src/channels/lazada/fake-lazada.api.js');
+const { ChannelSyncService } = await import('../src/channels/channel-sync.service.js');
+const { OrderIngestionService } = await import('../src/orders/order-ingestion.service.js');
+const { RefundService } = await import('../src/refunds/refund.service.js');
+const { LedgerService } = await import('../src/ledger/ledger.service.js');
+const { ReportsService } = await import('../src/reports/reports.service.js');
+const { OrdersQueryService } = await import('../src/orders/orders-query.service.js');
+const { PricingService } = await import('../src/pricing/pricing.service.js');
+
+const prisma = app.get(PrismaService);
+const jobs = app.get(JobQueue);
+const provider = app.get(MockProvider);
+const shopee = app.get(FakeShopeeApi);
+const lazada = app.get(FakeLazadaApi);
+const sync = app.get(ChannelSyncService);
+const refunds = app.get(RefundService);
+const ledger = app.get(LedgerService);
+const ordersQuery = app.get(OrdersQueryService);
+provider.autoEmit = false;
+
+const run = Date.now().toString(36).toUpperCase();
+const h = (s: string) => console.log(`\n\x1b[1m== ${s} ==\x1b[0m`);
+const say = (s: string) => console.log(`   ${s}`);
+
+async function settle() {
+  for (let i = 0; i < 20; i++) {
+    const n = (await jobs.drain()) + (await provider.flushWebhooks());
+    if (n === 0) return;
+  }
+}
+async function unitsOf(orderId: string) {
+  return prisma.esimUnit.findMany({ where: { orderId }, orderBy: { channelOrderNo: 'asc' } });
+}
+async function showProfit(orderId: string) {
+  const p = await ledger.orderProfit(orderId);
+  const s = p.summary;
+  say(`profit ${p.orderNumber} [${p.settlementStatus}]: revenue ${s.revenue}, fees ${s.channelFees}, buyer refunds ${s.buyerRefunds}, provider cost ${s.providerCost}, provider credits ${s.providerCredits} => PROFIT MYR ${s.profit} (${s.marginPct ?? '-'}%)`);
+}
+const variation = (channel: 'WEBSITE' | 'SHOPEE' | 'LAZADA', sellerSku: string) =>
+  prisma.listingVariation.findUniqueOrThrow({ where: { channel_sellerSku: { channel, sellerSku } }, include: { listing: true } });
+
+try {
+  // ---------------------------------------------------------------------------
+  h('1. Website order: 2 x China 1GB/day 4 days + 1 x Thailand 10GB 7 days');
+  const cn = await variation('WEBSITE', 'ES-CN-D-1GB-4D');
+  const th = await variation('WEBSITE', 'ES-TH-P-10GB-7D');
+  const ingest = app.get(OrderIngestionService);
+  const webOrder = {
+    channel: 'WEBSITE' as const, externalOrderId: `DEMO-${run}`, externalStatus: 'PAID', buyerEmail: 'traveller@example.com', placedAt: new Date(),
+    buyerPaidMyr: cn.priceMyr.times(2).plus(th.priceMyr).toFixed(2),
+    items: [
+      { externalItemId: 'l1', sellerSku: cn.sellerSku, quantity: 2, unitPriceMyr: cn.priceMyr.toFixed(2) },
+      { externalItemId: 'l2', sellerSku: th.sellerSku, quantity: 1, unitPriceMyr: th.priceMyr.toFixed(2) },
+    ],
+  };
+  const { orderId: webId } = await ingest.ingest(webOrder);
+  say(`order received, ${(await unitsOf(webId)).length} eSIM units queued (one provider order each)`);
+  await jobs.drain();
+  say(`provider create calls: ${provider.createCalls.length}; units now ${(await unitsOf(webId)).map((u) => u.status).join(', ')} (waiting for webhook eventType=1)`);
+  await settle();
+  for (const u of await unitsOf(webId)) say(`${u.channelOrderNo}: ${u.status} iccid=${u.iccid} qr=${u.qrCode?.slice(0, 40)}...`);
+
+  h('2. Duplicates: same order again + provider webhook replayed');
+  const again = await ingest.ingest(webOrder);
+  await provider.replay(0);
+  await settle();
+  say(`re-ingest returned created=${again.created}; eSIMs bought for this order so far: ${provider.esimsBought} (still 3)`);
+  await showProfit(webId);
+
+  // ---------------------------------------------------------------------------
+  h('3. Shopee: push -> order re-read -> 2 eSIMs -> shipped -> escrow settles');
+  const sv = await variation('SHOPEE', 'ES-VN-D-2GB-5D');
+  const sn = `${run}SHP`;
+  const price = Number(sv.priceMyr);
+  shopee.addOrder({
+    order_sn: sn, order_status: 'READY_TO_SHIP', total_amount: price * 2, buyer_username: 'demo_buyer',
+    item_list: [{ item_id: Number(sv.listing.externalItemId), model_id: Number(sv.externalModelId), model_sku: sv.sellerSku, model_quantity_purchased: 2, model_original_price: price }],
+  });
+  const { raw, authorization } = shopee.orderStatusPush(sn, 'READY_TO_SHIP');
+  say(`push signature valid: ${await sync.receivePush('SHOPEE', Buffer.from(raw), { authorization })}`);
+  await settle();
+  const shpOrder = await prisma.order.findFirstOrThrow({ where: { channel: 'SHOPEE', externalOrderId: sn } });
+  say(`order ${shpOrder.orderNumber}: ${shpOrder.status}; shipped on Shopee: ${shopee.shipped.includes(sn)}`);
+  await showProfit(shpOrder.id);
+  const gross = price * 2;
+  shopee.escrow.set(sn, { escrow_amount: +(gross * 0.86).toFixed(2), original_price: gross, commission_fee: +(gross * 0.1).toFixed(2), service_fee: +(gross * 0.02).toFixed(2), seller_transaction_fee: +(gross * 0.02).toFixed(2) });
+  await sync.syncSettlement(shpOrder.id);
+  await showProfit(shpOrder.id);
+
+  // ---------------------------------------------------------------------------
+  h('4. Refund case 1: website buyer cancels before installing');
+  const { orderId: r1 } = await ingest.ingest({ ...webOrder, externalOrderId: `DEMO-${run}-R1`, items: [webOrder.items[1]!], buyerPaidMyr: th.priceMyr.toFixed(2) });
+  await settle();
+  const req = await refunds.requestWebsiteRefund(r1, { requestId: `RQ-${run}`, reason: 'Trip cancelled' });
+  const line1 = await prisma.refundLine.findFirstOrThrow({ where: { refundId: req.id } });
+  say(`refund requested: usage=${line1.usageAtRefund}, suggested buyer refund MYR ${line1.buyerRefundMyr.toFixed(2)} (${line1.note})`);
+  await refunds.decide(req.id, { approve: true }, 'demo-admin');
+  const view = await ordersQuery.view(r1, 'buyer');
+  say(`after approval the buyer sees: status=${view.esims[0]!.status}, qrCode=${view.esims[0]!.qrCode}`);
+  const cost1 = (await unitsOf(r1))[0]!.costUsd!.toFixed(2);
+  await refunds.recordProviderCredit(line1.id, { amountUsd: cost1, ticketRef: 'PRV-DEMO-1' }, 'demo-admin');
+  say(`provider credited the full USD ${cost1} (recorded by admin)`);
+  await showProfit(r1);
+
+  h('5. Refund case 2: Shopee return after a few days of use');
+  const sn2 = `${run}SHP2`;
+  shopee.addOrder({
+    order_sn: sn2, order_status: 'READY_TO_SHIP', total_amount: price,
+    item_list: [{ item_id: Number(sv.listing.externalItemId), model_id: Number(sv.externalModelId), model_sku: sv.sellerSku, model_quantity_purchased: 1, model_original_price: price }],
+  });
+  await sync.syncOrder('SHOPEE', sn2);
+  await settle();
+  const o2 = await prisma.order.findFirstOrThrow({ where: { externalOrderId: sn2 } });
+  const [u2] = await unitsOf(o2.id);
+  await provider.emitProfileState(u2!.iccid!, 'Enabled');
+  await provider.emitOrderStatus(u2!.providerOrderNo!, 'INUSE');
+  await settle();
+  shopee.addReturn({ return_sn: `RET-${run}`, order_sn: sn2, status: 'ACCEPTED', refund_amount: +(price * 0.4).toFixed(2), reason: 'Poor coverage', item: [{ item_id: Number(sv.listing.externalItemId), model_id: Number(sv.externalModelId), amount: 1, variation_sku: sv.sellerSku }] });
+  await sync.syncRefund('SHOPEE', sn2, `RET-${run}`);
+  const line2 = await prisma.refundLine.findFirstOrThrow({ where: { unitId: u2!.id } });
+  say(`Shopee refunded the buyer MYR ${line2.buyerRefundMyr.toFixed(2)}; eSIM was ${line2.usageAtRefund}`);
+  await refunds.recordProviderCredit(line2.id, { amountUsd: (Number(u2!.costUsd) * 0.25).toFixed(2), ticketRef: 'PRV-DEMO-2' }, 'demo-admin');
+  say(`provider credited only 25% of the cost back`);
+  await showProfit(o2.id);
+
+  h('6. Refund case 3: Lazada order of 3 eSIMs, buyer refunds 1');
+  const lv = await variation('LAZADA', 'ES-SG-P-5GB-7D');
+  const lzId = `${run}LZ`;
+  lazada.addOrder(lzId, [{ sku: lv.sellerSku, price: lv.priceMyr.toFixed(2), qty: 3 }]);
+  await sync.syncOrder('LAZADA', lzId);
+  await settle();
+  const lzItems = lazada.items.get(lzId)!;
+  lazada.addReverse({ reverse_order_id: `REV-${run}`, trade_order_id: lzId, reverse_order_lines: [{ trade_order_line_id: String(lzItems[0]!.order_item_id), refund_amount: lv.priceMyr.toFixed(2), reverse_status: 'REFUND_SUCCESS' }] });
+  await sync.syncRefund('LAZADA', lzId, `REV-${run}`);
+  const lzOrder = await prisma.order.findFirstOrThrow({ where: { externalOrderId: lzId } });
+  for (const u of await unitsOf(lzOrder.id)) say(`${u.channelOrderNo} (lazada item ${u.externalLineRef}): ${u.status}`);
+  await showProfit(lzOrder.id);
+
+  // ---------------------------------------------------------------------------
+  h('7. Pricing: an admin override on Shopee is pushed; one that breaks 7x is refused');
+  const pricing = app.get(PricingService);
+  const target = await variation('SHOPEE', 'ES-CN-D-1GB-5D');
+  await pricing.setOverride(target.id, target.priceMyr.plus(1).toFixed(2), 'demo-admin');
+  await jobs.drain();
+  say(`pushed to Shopee update_price: ${JSON.stringify(shopee.priceUpdates.at(-1))}`);
+  await pricing.setOverride(target.id, '0.50', 'demo-admin').catch((e: Error & { details?: unknown }) => say(`refused: ${e.message} ${JSON.stringify(e.details)}`));
+  await pricing.setOverride(target.id, null, 'demo-admin');
+  await jobs.drain();
+
+  h('8. Report: profit by channel x destination (all demo runs so far)');
+  const report = await app.get(ReportsService).profit({ from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 86_400_000), groupBy: ['channel', 'destination'] });
+  console.table(report.rows);
+  const rr = await app.get(ReportsService).refunds({ from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 86_400_000) });
+  console.table(rr.rows);
+} finally {
+  await app.close();
+}
