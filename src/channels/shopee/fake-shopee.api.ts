@@ -15,6 +15,9 @@ export class FakeShopeeApi implements ShopeeApi {
   readonly escrow = new Map<string, ShopeeOrderIncome>();
   readonly priceUpdates: { item_id: number; price_list: { model_id: number; original_price: number }[] }[] = [];
   readonly shipped: string[] = [];
+  readonly itemUpdates: { path: string; body: Record<string, unknown> }[] = [];
+  /** model_id -> reason: update_price rejects these models (e.g. locked by a running promotion). */
+  readonly priceLocks = new Map<number, string>();
   private nextId = 800_000_000;
 
   constructor(private readonly config: AppConfig) {}
@@ -43,9 +46,17 @@ export class FakeShopeeApi implements ShopeeApi {
         const models = (b.model as { model_sku: string }[]).map((m) => ({ model_id: this.nextId++, model_sku: m.model_sku }));
         return { item_id: b.item_id, model: models } as T;
       }
-      case '/api/v2/product/update_price':
-        this.priceUpdates.push(b as never);
-        return { success_list: b.price_list, failure_list: [] } as T;
+      case '/api/v2/product/update_price': {
+        const list = b.price_list as { model_id: number; original_price: number }[];
+        const refused = list.filter((m) => this.priceLocks.has(m.model_id));
+        const ok = list.filter((m) => !this.priceLocks.has(m.model_id));
+        if (ok.length) this.priceUpdates.push({ item_id: b.item_id as number, price_list: ok });
+        return { success_list: ok, failure_list: refused.map((m) => ({ model_id: m.model_id, failed_reason: this.priceLocks.get(m.model_id)! })) } as T;
+      }
+      case '/api/v2/product/update_item':
+      case '/api/v2/product/update_stock':
+        this.itemUpdates.push({ path, body: b });
+        return { item_id: b.item_id } as T;
       case '/api/v2/logistics/ship_order': {
         const o = this.orders.get(String(b.order_sn));
         if (o) {

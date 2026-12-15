@@ -1,7 +1,8 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { hostname } from 'node:os';
 import { AppConfig } from '../config/app-config.js';
-import { DeferJob, PermanentError, RetryableError } from '../common/errors.js';
+import { ConflictError, DeferJob, NotFoundError, PermanentError, RetryableError } from '../common/errors.js';
+import { OpsAlerts } from '../safeguards/ops-alerts.js';
 import { MetricsService } from '../observability/metrics.service.js';
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
 
@@ -24,6 +25,7 @@ export const JobType = {
   SYNC_MARKETPLACE_REFUND: 'SYNC_MARKETPLACE_REFUND',
   SYNC_SETTLEMENT: 'SYNC_SETTLEMENT',
   PUSH_LISTING_PRICES: 'PUSH_LISTING_PRICES',
+  PUSH_LISTING_DETAILS: 'PUSH_LISTING_DETAILS',
   FULFIL_CHANNEL_ORDER: 'FULFIL_CHANNEL_ORDER',
   RECONCILE_PURCHASE: 'RECONCILE_PURCHASE',
   RECONCILE_PROVIDER_ORDERS: 'RECONCILE_PROVIDER_ORDERS',
@@ -60,6 +62,7 @@ export class JobQueue implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly config: AppConfig,
     private readonly metrics: MetricsService,
+    private readonly alerts: OpsAlerts,
   ) {}
 
   register(type: JobType, handler: JobHandler): void {
@@ -184,7 +187,26 @@ export class JobQueue implements OnApplicationBootstrap, OnModuleDestroy {
       this.metrics.jobRuns.inc({ type: job.type, result: permanent || exhausted ? 'dead' : 'retry' });
       const level = permanent || exhausted ? 'error' : 'warn';
       this.logger[level](`job ${job.type} ${job.id} attempt ${job.attempts} failed: ${err.message}${permanent || exhausted ? ' (DEAD)' : ''}`);
+      if (permanent || exhausted) {
+        this.alerts.raise('error', 'JOB_DEAD', `${job.type} gave up after ${job.attempts} attempt(s): ${err.message}`.slice(0, 500), { jobId: job.id, type: job.type, payload: job.payload });
+      }
     }
+  }
+
+  /**
+   * Run a DEAD job again (after the cause is fixed): fresh attempts, due now. A job in
+   * any other state is left alone, so a double click cannot run it twice.
+   */
+  async retry(id: string, actor: string): Promise<{ id: string; status: string }> {
+    const n = await this.prisma.job.updateMany({
+      where: { id, status: 'DEAD' },
+      data: { status: 'PENDING', attempts: 0, runAt: new Date(), lockedAt: null, lockedBy: null },
+    });
+    const job = await this.prisma.job.findUnique({ where: { id }, select: { id: true, status: true, type: true } });
+    if (!job) throw new NotFoundError('Job', id);
+    if (n.count === 0) throw new ConflictError(`Job ${id} is ${job.status}, only DEAD jobs can be retried`);
+    await this.prisma.auditLog.create({ data: { actor, action: 'job.retry', entity: 'Job', entityId: id, after: { type: job.type } } });
+    return { id, status: job.status };
   }
 
   /** Make every pending job of a type due now (e.g. purchases after the provider account is topped up). */

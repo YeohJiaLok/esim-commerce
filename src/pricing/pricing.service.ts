@@ -31,6 +31,8 @@ export interface MarginInfo {
   channelFeePct: string;
 }
 
+const CHANNEL_NAMES: Record<Channel, string> = { WEBSITE: 'the website', SHOPEE: 'Shopee MY', LAZADA: 'Lazada MY' };
+
 /**
  * Prices per variation per channel.
  *
@@ -75,13 +77,13 @@ export class PricingService {
     for (const ch of channel ? [channel] : (['WEBSITE', 'SHOPEE', 'LAZADA'] as Channel[])) {
       const rule = await this.currentRule(ch);
       const rows = await this.prisma.listingVariation.findMany({
-        where: { channel: ch, isActive: true },
-        include: { providerProduct: { select: { netPriceUsd: true, productCode: true } }, listing: { select: { title: true } } },
+        where: { channel: ch, isActive: true, delistedAt: null },
+        include: { providerProduct: { select: { netPriceUsd: true, productCode: true } }, listing: { select: { title: true, titleOverride: true } } },
       });
       for (const r of rows) {
         const m = this.margin(ch, r.providerProduct.netPriceUsd, rule.usdToMyr, r.priceMyr);
         if (r.priceMyr.lessThan(m.breakEvenPriceMyr)) {
-          out.push({ variationId: r.id, channel: ch, sellerSku: r.sellerSku, listing: r.listing.title, priceMyr: r.priceMyr.toFixed(2), overridden: r.priceOverrideMyr !== null, ...m });
+          out.push({ variationId: r.id, channel: ch, sellerSku: r.sellerSku, listing: r.listing.titleOverride ?? r.listing.title, priceMyr: r.priceMyr.toFixed(2), overridden: r.priceOverrideMyr !== null, ...m });
         }
       }
     }
@@ -179,7 +181,7 @@ export class PricingService {
       // An admin override does not follow cost: a provider price rise can turn it into a loss.
       const stranded = vars.filter((v) => v.priceOverrideMyr !== null && v.priceOverrideMyr.lessThan(breakEvenPriceMyr(v.netPriceUsd, params.usdToMyr, this.feePct(ch), this.config.env.MIN_MARGIN_PCT)));
       if (stranded.length) {
-        this.alerts.raise('warn', 'OVERRIDE_BELOW_COST', `${stranded.length} ${ch} price override(s) are now below break-even after a provider cost change`, stranded.map((v) => v.id));
+        this.alerts.raise('warn', 'OVERRIDE_BELOW_COST', `${stranded.length} admin price(s) on ${CHANNEL_NAMES[ch]} now below break-even after a provider cost rise. Reprice or accept the loss.`, stranded.map((v) => v.id));
       }
     }
     return changed;

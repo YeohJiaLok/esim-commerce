@@ -14,6 +14,7 @@ import type {
   NormalizedRefund,
   ParsedPush,
   PriceUpdate,
+  ListingUpdate,
 } from '../channel.types.js';
 import type { LazadaApi } from './lazada.api.js';
 import { verifyLazadaPush } from './lazada.signing.js';
@@ -196,6 +197,20 @@ export class LazadaAdapter implements MarketplaceAdapter {
     await this.api.request('POST', '/product/price_quantity/update', {
       payload: `<?xml version="1.0" encoding="UTF-8"?><Request><Product><Skus>${skus}</Skus></Product></Request>`,
     });
+  }
+
+  async updateListing(itemId: string, u: ListingUpdate): Promise<void> {
+    const skus = u.availability
+      .map((a) => `<Sku><ItemId>${xml(itemId)}</ItemId><SkuId>${xml(a.modelId)}</SkuId><SellerSku>${xml(a.sellerSku)}</SellerSku><Quantity>${a.onSale ? 9999 : 0}</Quantity></Sku>`)
+      .join('');
+    await this.api.request('POST', '/product/update', {
+      payload: `<?xml version="1.0" encoding="UTF-8"?><Request><Product><ItemId>${xml(itemId)}</ItemId><Attributes><name>${xml(u.title)}</name></Attributes></Product></Request>`,
+    });
+    if (skus) {
+      await this.api.request('POST', '/product/price_quantity/update', {
+        payload: `<?xml version="1.0" encoding="UTF-8"?><Request><Product><Skus>${skus}</Skus></Product></Request>`,
+      });
+    }
   }
 
   async deliverEsim(orderId: string, esim: EsimForDelivery): Promise<DeliveryResult> {

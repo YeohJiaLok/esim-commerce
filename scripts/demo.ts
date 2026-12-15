@@ -22,6 +22,12 @@ const { ReportsService } = await import('../src/reports/reports.service.js');
 const { OrdersQueryService } = await import('../src/orders/orders-query.service.js');
 const { PricingService } = await import('../src/pricing/pricing.service.js');
 const { ReconciliationService } = await import('../src/safeguards/reconciliation.service.js');
+const { ProviderAccountService } = await import('../src/safeguards/provider-account.service.js');
+const { OpsAlerts } = await import('../src/safeguards/ops-alerts.js');
+const { CatalogueService } = await import('../src/catalogue/catalogue.service.js');
+const { ListingService } = await import('../src/catalogue/listing.service.js');
+const { providerProductSchema } = await import('../src/catalogue/provider-product.schema.js');
+const { readFileSync } = await import('node:fs');
 
 const prisma = app.get(PrismaService);
 const jobs = app.get(JobQueue);
@@ -187,7 +193,64 @@ try {
   say(`settlement polls still waiting: ${waiting}`);
 
   // ---------------------------------------------------------------------------
-  h('9. Reconciliation: the provider charged for eSIMs our books do not show');
+  // Things that go wrong on a normal trading day. Each leaves a trace in the console's
+  // Safeguards page (alerts, job problems, prices below break-even) and Listings page.
+  h('9. Pricing incidents: Shopee refuses a price, a provider cost rise strands a campaign price');
+  const listingsSvc = app.get(ListingService);
+  const catalogue = app.get(CatalogueService);
+  // a) Flash Sale lock. The admin lowers a price while Shopee runs a Flash Sale on that model.
+  const fs = await variation('SHOPEE', 'ES-SG-P-10GB-7D');
+  await pricing.setOverride(fs.id, null, 'demo-admin');
+  await jobs.drain();
+  const fsRule = (await variation('SHOPEE', 'ES-SG-P-10GB-7D')).priceMyr;
+  shopee.priceLocks.set(Number(fs.externalModelId), 'Model is in an ongoing Flash Sale; the price cannot be changed until the promotion ends');
+  await pricing.setOverride(fs.id, fsRule.minus(1).toFixed(2), 'ops.aina');
+  await jobs.drain();
+  const dead = await prisma.job.findFirst({ where: { type: JobType.PUSH_LISTING_PRICES, status: 'DEAD' }, orderBy: { updatedAt: 'desc' } });
+  say(`Shopee refused RM ${fsRule.minus(1).toFixed(2)} for ${fs.sellerSku}: job ${dead?.status} after ${dead?.attempts} attempt (no pointless retries); console: Safeguards > Job problems > Retry once the sale ends`);
+  // b) Campaign price set by an admin, then the provider raises its cost by 35%.
+  const fileList = (JSON.parse(readFileSync('data/provider-products.json', 'utf8')) as { data: { list: { productCode: string }[] } }).data.list;
+  const camp = await variation('SHOPEE', 'ES-CN-P-10GB-30D');
+  const campProduct = await prisma.providerProduct.findUniqueOrThrow({ where: { id: camp.providerProductId } });
+  const original = providerProductSchema.parse(fileList.find((p) => p.productCode === campProduct.productCode));
+  await catalogue.upsert([original], { fullSnapshot: false }); // back to list price (repeat runs)
+  await pricing.setOverride(camp.id, null, 'demo-admin');
+  const campRule = (await variation('SHOPEE', 'ES-CN-P-10GB-30D')).priceMyr;
+  const campaign = campRule.floor().minus(0.1).toFixed(2);
+  await pricing.setOverride(camp.id, campaign, 'marketing.daniel');
+  await jobs.drain();
+  say(`campaign price for ${camp.sellerSku}: RM ${campaign} (rule price RM ${campRule.toFixed(2)})`);
+  const costSync = await catalogue.upsert([{ ...original, netPrice: (Number(original.netPrice) * 1.35).toFixed(2) }], { fullSnapshot: false });
+  await jobs.drain();
+  const below = await pricing.belowBreakEven('SHOPEE');
+  say(`provider raised ${original.productCode} from USD ${original.netPrice} to USD ${(Number(original.netPrice) * 1.35).toFixed(2)}: ${costSync.variationsRepriced} rule prices followed; the campaign price did not`);
+  for (const b of below) say(`below break-even: ${b.sellerSku} RM ${b.priceMyr} < RM ${b.breakEvenPriceMyr}, loses RM ${(-Number(b.estimatedProfitMyr)).toFixed(2)} per sale`);
+
+  h('10. Catalogue edits: a listing renamed for search, a SKU taken off sale');
+  const vn = await variation('SHOPEE', 'ES-VN-D-2GB-5D');
+  const renamed = await listingsSvc.rename(vn.listingId, 'Vietnam eSIM 1-3GB/Day, 4-10 Days | Instant QR Code | Viettel 4G/5G', 'marketing.daniel');
+  const off = await variation('SHOPEE', 'ES-TH-D-UNL-9D');
+  await listingsSvc.setSelling(off.id, false, 'ops.aina', 'Provider reports AIS network maintenance in Bangkok');
+  await jobs.drain();
+  say(`renamed listing: "${renamed.title}" (generated title kept for regrouping)`);
+  say(`off sale: ${off.sellerSku} on Shopee (stock 0 pushed: ${shopee.itemUpdates.some((u) => u.path.endsWith('update_stock'))})`);
+
+  h('11. Provider account runs dry: purchasing pauses itself, resumes after the top-up');
+  const account = app.get(ProviderAccountService);
+  provider.balanceUsd = '182.40';
+  await account.checkBalance();
+  say('balance USD 182.40: low-balance warning raised');
+  provider.injectFault({ kind: 'business', subCode: '4010' });
+  const { orderId: dryId } = await ingest.ingest({ ...webOrder, externalOrderId: `DEMO-${run}-DRY`, items: [webOrder.items[0]!], buyerPaidMyr: cn.priceMyr.times(2).toFixed(2) });
+  await jobs.drain();
+  say(`order DEMO-${run}-DRY: provider answered 4010 (balance too low); purchasing paused: ${(await account.state()).purchasingPaused}; units waiting: ${(await unitsOf(dryId)).map((u) => u.status).join(', ')}`);
+  provider.balanceUsd = '10000.00';
+  const probe = await account.checkBalance();
+  await settle();
+  say(`finance topped up: resumed=${probe.resumed}; units now ${(await unitsOf(dryId)).map((u) => u.status).join(', ')}`);
+
+  // ---------------------------------------------------------------------------
+  h('12. Reconciliation: the provider charged for eSIMs our books do not show');
   // Two things that happen in real life. Both are left OPEN so the console's Safeguards
   // page has real discrepancies to show and resolve.
   const lostNo = provider.addOrphanOrder(`LOST-${run}`);
@@ -202,11 +265,14 @@ try {
   }
   say('open the console, Safeguards: both are listed with the money at stake; "Resolve…" records what was done');
 
-  h('10. Report: profit by channel x destination (all demo runs so far)');
+  h('13. Report: profit by channel x destination (all demo runs so far)');
   const report = await app.get(ReportsService).profit({ from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 86_400_000), groupBy: ['channel', 'destination'] });
   console.table(report.rows);
   const rr = await app.get(ReportsService).refunds({ from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 86_400_000) });
   console.table(rr.rows);
+  const alerts = await app.get(OpsAlerts).list(10);
+  say(`alerts on file (newest first): ${alerts.map((a) => a.code).join(', ')}`);
 } finally {
+  await app.get(OpsAlerts).flush();
   await app.close();
 }

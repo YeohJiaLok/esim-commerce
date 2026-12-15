@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import type { AppConfig } from '../../config/app-config.js';
 import { dec, sum } from '../../common/money.js';
+import { PermanentError } from '../../common/errors.js';
 import type { SettlementLine } from '../../ledger/ledger.service.js';
 import type {
   DeliveryResult,
@@ -12,6 +13,7 @@ import type {
   NormalizedRefund,
   ParsedPush,
   PriceUpdate,
+  ListingUpdate,
 } from '../channel.types.js';
 import type { ShopeeApi } from './shopee.api.js';
 import { verifyShopeePush } from './shopee.signing.js';
@@ -224,7 +226,21 @@ export class ShopeeAdapter implements MarketplaceAdapter {
       item_id: Number(itemId),
       price_list: prices.map((p) => ({ model_id: Number(p.modelId), original_price: Number(p.priceMyr) })),
     });
-    if (r.failure_list?.length) throw new Error(`Shopee update_price failed: ${JSON.stringify(r.failure_list)}`);
+    // Shopee answers per model; a rejected model (in a running promotion, outside the
+    // allowed price range, ...) is rejected again on every retry until someone acts.
+    if (r.failure_list?.length) {
+      throw new PermanentError(`Shopee refused the price of ${r.failure_list.length} model(s): ${r.failure_list.map((f) => `${f.model_id} ${f.failed_reason}`).join('; ')}`);
+    }
+  }
+
+  async updateListing(itemId: string, u: ListingUpdate): Promise<void> {
+    await this.api.request('POST', '/api/v2/product/update_item', undefined, { item_id: Number(itemId), item_name: u.title });
+    if (u.availability.length) {
+      await this.api.request('POST', '/api/v2/product/update_stock', undefined, {
+        item_id: Number(itemId),
+        stock_list: u.availability.map((a) => ({ model_id: Number(a.modelId), seller_stock: [{ stock: a.onSale ? 9999 : 0 }] })),
+      });
+    }
   }
 
   async deliverEsim(orderSn: string, esim: EsimForDelivery): Promise<DeliveryResult> {

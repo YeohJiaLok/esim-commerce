@@ -21,7 +21,7 @@ export const WEBSITE = { 'x-api-key': 'test-website-key' };
 
 const ORDER_TABLES = [
   'LedgerEntry', 'RefundLine', 'Refund', 'EsimDelivery', 'PurchaseAttempt', 'EsimUnit', 'OrderItem', '"Order"',
-  'InboundEvent', 'Job', 'SyncCursor', 'AuditLog', 'ReconciliationIssue',
+  'InboundEvent', 'Job', 'SyncCursor', 'AuditLog', 'ReconciliationIssue', 'OpsAlert',
 ];
 
 /**
@@ -86,13 +86,17 @@ export class TestApp {
     await this.prisma.$executeRawUnsafe(`DELETE FROM "PricingRule" WHERE "createdBy" <> 'test'`);
     await this.prisma.$executeRawUnsafe(`DELETE FROM "PriceChange" WHERE "reason" <> 'INITIAL'`);
     await this.prisma.$executeRawUnsafe(`
-      UPDATE "ListingVariation" v SET "priceOverrideMyr" = NULL,
+      UPDATE "ListingVariation" v SET "priceOverrideMyr" = NULL, "delistedAt" = NULL, "delistedBy" = NULL, "priceSyncError" = NULL,
+        "priceSyncStatus" = CASE WHEN v."priceSyncStatus" = 'FAILED' THEN 'IN_SYNC'::"SyncStatus" ELSE v."priceSyncStatus" END,
         "priceMyr" = round(p."netPriceUsd" * 1.5 * 4.00, 2),
         "pushedPriceMyr" = CASE WHEN v.channel = 'WEBSITE' THEN NULL ELSE round(p."netPriceUsd" * 1.5 * 4.00, 2) END
       FROM "ProviderProduct" p WHERE p.id = v."providerProductId"`);
     await this.prisma.$executeRawUnsafe(`
       UPDATE "ProviderAccountState" SET "purchasingPaused" = false, "pausedReason" = NULL, "pausedAt" = NULL, "resumedAt" = NULL,
         "lastBalanceUsd" = NULL, "balanceCheckedAt" = NULL, "lowBalanceAlerted" = false, "lastReconciledAt" = NULL`);
+    await this.prisma.$executeRawUnsafe(`UPDATE "Listing" SET "titleOverride" = NULL`);
+    await this.alerts.flush();
+    await this.prisma.$executeRawUnsafe(`TRUNCATE "OpsAlert"`);
     this.provider.reset();
     this.alerts.recent.length = 0;
     this.email.sent.length = 0;
@@ -100,11 +104,14 @@ export class TestApp {
     this.shopee.returns.clear();
     this.shopee.escrow.clear();
     this.shopee.priceUpdates.length = 0;
+    this.shopee.priceLocks.clear();
+    this.shopee.itemUpdates.length = 0;
     this.lazada.orders.clear();
     this.lazada.items.clear();
     this.lazada.reverses.clear();
     this.lazada.finance.clear();
     this.lazada.pricePayloads.length = 0;
+    this.lazada.productUpdates.length = 0;
   }
 
   /** Run jobs and deliver provider webhooks until nothing is left to do. */

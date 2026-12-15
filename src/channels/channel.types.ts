@@ -95,6 +95,11 @@ export interface EsimForDelivery {
 }
 
 /** Everything the system needs from a marketplace. */
+export interface ListingUpdate {
+  title: string;
+  availability: { modelId: string; sellerSku: string; onSale: boolean }[];
+}
+
 export interface MarketplaceAdapter {
   readonly channel: 'SHOPEE' | 'LAZADA';
   readonly settlementSource: LedgerSource;
@@ -108,6 +113,8 @@ export interface MarketplaceAdapter {
   fetchSettlement(externalOrderId: string): Promise<SettlementLine[] | null>;
   publishListing(listing: ListingForPublish): Promise<{ itemId: string; modelIds: Record<string, string> }>;
   pushPrices(itemId: string, prices: PriceUpdate[]): Promise<void>;
+  /** Title and which SKUs are on sale (stock 0 takes a SKU off sale without changing the item's tiers). */
+  updateListing(itemId: string, update: ListingUpdate): Promise<void>;
   deliverEsim(externalOrderId: string, esim: EsimForDelivery): Promise<DeliveryResult>;
   markFulfilled(externalOrderId: string): Promise<void>;
 }

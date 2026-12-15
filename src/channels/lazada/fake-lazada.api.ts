@@ -10,6 +10,7 @@ export class FakeLazadaApi implements LazadaApi {
   readonly reverses = new Map<string, LazadaReverseOrder>();
   readonly finance = new Map<string, LazadaFinanceTxn[]>();
   readonly pricePayloads: string[] = [];
+  readonly productUpdates: string[] = [];
   readonly delivered: string[] = [];
   private nextId = 4_000_000;
 
@@ -41,6 +42,9 @@ export class FakeLazadaApi implements LazadaApi {
         const skus = [...String(params.payload).matchAll(/<SellerSku>([^<]+)<\/SellerSku>/g)].map((m) => m[1]!);
         return ok({ data: { item_id: this.nextId++, sku_list: skus.map((s) => ({ seller_sku: s, sku_id: this.nextId++ })) } });
       }
+      case '/product/update':
+        this.productUpdates.push(String(params.payload));
+        return ok({});
       case '/product/price_quantity/update':
         this.pricePayloads.push(String(params.payload));
         return ok({});

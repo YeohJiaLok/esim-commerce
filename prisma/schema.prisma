@@ -154,6 +154,8 @@ model Listing {
   destinationId  String
   productType    ProductType
   title          String
+  /// Admin's own title. The grouping engine never overwrites it; null shows `title`.
+  titleOverride  String?
   /// Up to two variation tiers (both marketplaces allow at most 2).
   tier1Name      String
   tier1Options   String[]
@@ -204,6 +206,10 @@ model ListingVariation {
   pushedPriceMyr    Decimal?   @db.Decimal(12, 2)
   priceSyncStatus   SyncStatus @default(PENDING)
   priceSyncError    String?
+  /// Admin stopped selling this SKU on this channel. The grouping engine leaves the
+  /// product out of the channel's plan until an admin resumes it.
+  delistedAt        DateTime?  @db.Timestamptz(3)
+  delistedBy        String?
   createdAt         DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
 
@@ -746,4 +752,18 @@ model ReconciliationIssue {
 
   @@unique([kind, reference])
   @@index([status, detectedAt])
+}
+
+/// Alerts for the operations team (balance running out, purchasing paused, money
+/// discrepancies, prices below cost, jobs that gave up). Kept so the console shows
+/// them whichever process raised them; also logged as `alert=<code>` lines.
+model OpsAlert {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  level     String
+  code      String
+  message   String
+  details   Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
 }

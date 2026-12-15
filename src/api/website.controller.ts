@@ -44,7 +44,7 @@ export class WebsiteController {
   @Get('listings')
   @ApiDoc('Website listings and prices')
   async shop(@Query('destination') destination?: string) {
-    return this.listings.list({ channel: 'WEBSITE', destinationId: destination });
+    return this.listings.list({ channel: 'WEBSITE', destinationId: destination, onSaleOnly: true });
   }
 
   /**
@@ -56,7 +56,7 @@ export class WebsiteController {
   async placeOrder(@Body(new ZodPipe(placeOrderSchema)) body: z.infer<typeof placeOrderSchema>, @Res({ passthrough: true }) res: Response) {
     // Server-side prices: the website cannot set its own price.
     const variations = await this.prisma.listingVariation.findMany({
-      where: { channel: 'WEBSITE', sellerSku: { in: body.items.map((i) => i.sku) }, isActive: true, listing: { status: 'ACTIVE' } },
+      where: { channel: 'WEBSITE', sellerSku: { in: body.items.map((i) => i.sku) }, isActive: true, delistedAt: null, listing: { status: 'ACTIVE' } },
     });
     const bySku = new Map(variations.map((v) => [v.sellerSku, v]));
     const missing = body.items.filter((i) => !bySku.has(i.sku)).map((i) => i.sku);

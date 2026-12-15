@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { ApiDoc } from './openapi.js';
 import { RequireApiKey, ZodPipe } from '../common/http.js';
@@ -10,6 +10,7 @@ import { LedgerService } from '../ledger/ledger.service.js';
 import { FulfilmentService } from '../orders/fulfilment.service.js';
 import { OrdersQueryService } from '../orders/orders-query.service.js';
 import { PricingService } from '../pricing/pricing.service.js';
+import { JobQueue } from '../jobs/job-queue.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RefundService } from '../refunds/refund.service.js';
 import { ReportsService, type GroupBy } from '../reports/reports.service.js';
@@ -46,6 +47,7 @@ export class AdminController {
     private readonly account: ProviderAccountService,
     private readonly reconciliation: ReconciliationService,
     private readonly alerts: OpsAlerts,
+    private readonly jobs: JobQueue,
   ) {}
 
   // ---- catalogue & listings ---------------------------------------------------
@@ -62,6 +64,12 @@ export class AdminController {
   async plan(@Query(new ZodPipe(z.object({ channel, format: z.enum(['json', 'markdown']).default('json') }))) q: { channel: z.infer<typeof channel>; format: 'json' | 'markdown' }) {
     const { plan } = await this.listings.plan(q.channel);
     return q.format === 'markdown' ? { markdown: planToMarkdown(plan) } : plan;
+  }
+
+  @Get('listings/preview')
+  @ApiDoc('What applying the grouping plan now would change (listings created / changed / archived, SKUs added / moved)')
+  preview(@Query(new ZodPipe(z.object({ channel }))) q: { channel: z.infer<typeof channel> }) {
+    return this.listings.preview(q.channel);
   }
 
   @Post('listings/apply')
@@ -86,6 +94,20 @@ export class AdminController {
   @ApiDoc('Grouping grid for the visualiser: every product placed in its listing (or dropped, with the reason), with price, cost and break-even')
   grid(@Query(new ZodPipe(z.object({ channel }))) q: { channel: z.infer<typeof channel> }) {
     return this.listings.grid(q.channel);
+  }
+
+  /** Rename a listing; { "title": null } restores the generated title. Pushed to a published marketplace item. */
+  @Patch('listings/:id')
+  @ApiDoc('Rename a listing (null restores the generated title); kept across regrouping and pushed to the marketplace')
+  rename(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ title: z.string().trim().min(5).max(255).nullable() }))) b: { title: string | null }, @Headers('x-actor') actor?: string) {
+    return this.listings.rename(id, b.title, actorOf(actor));
+  }
+
+  /** Stop or resume selling one SKU on its channel (marketplace stock 0; website checkout refuses it). */
+  @Put('variations/:id/on-sale')
+  @ApiDoc('Stop or resume selling one SKU on its channel', { description: 'The SKU keeps its slot in the listing; marketplaces get stock 0 for it by a job.' })
+  setOnSale(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ onSale: z.boolean(), reason: z.string().max(500).optional() }))) b: { onSale: boolean; reason?: string }, @Headers('x-actor') actor?: string) {
+    return this.listings.setSelling(id, b.onSale, actorOf(actor), b.reason);
   }
 
   // ---- pricing ----------------------------------------------------------------
@@ -243,11 +265,11 @@ export class AdminController {
     return this.reconciliation.resolve(id, actorOf(actor), b.note);
   }
 
-  /** Recent operational alerts raised by this instance. */
+  /** Latest operational alerts, from every process (API, workers, scripts). */
   @Get('alerts')
-  @ApiDoc('Recent operational alerts raised by this instance')
-  recentAlerts() {
-    return this.alerts.recent;
+  @ApiDoc('Latest operational alerts (newest first)')
+  recentAlerts(@Query(new ZodPipe(z.object({ take: z.coerce.number().int().min(1).max(500).default(100) }))) q: { take: number }) {
+    return this.alerts.list(q.take);
   }
 
   /** Jobs that gave up (DEAD) or keep failing: the ops inbox. */
@@ -259,5 +281,12 @@ export class AdminController {
       orderBy: { updatedAt: 'desc' },
       take: 100,
     });
+  }
+
+  /** Run a DEAD job again once its cause is fixed (audited). */
+  @Post('jobs/:id/retry')
+  @ApiDoc('Retry a DEAD job (fresh attempts, due now)')
+  retryJob(@Param('id', ParseUUIDPipe) id: string, @Headers('x-actor') actor?: string) {
+    return this.jobs.retry(id, actorOf(actor));
   }
 }

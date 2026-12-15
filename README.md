@@ -5,7 +5,7 @@ A TypeScript backend that sells an upstream provider's eSIMs on three channels. 
 ```
 npm run listings                # print the listing grouping for every channel (no database needed)
 npm run setup && npm run demo   # seed, then a narrated walkthrough of every scenario in the brief
-npm test                        # 115 tests: unit, property-based, integration, concurrency (real Postgres)
+npm test                        # 121 tests: unit, property-based, integration, concurrency (real Postgres)
 npm run test:stress             # 1,000 orders x2 on 4 app instances: exactly one eSIM per unit
 ```
 
@@ -176,7 +176,20 @@ The same one-listing-per-destination-×-type layout as Lazada, but nothing trimm
 
 ### Applying the plan
 
-`POST /admin/listings/apply {channel}` writes the plan as an idempotent upsert: listings are keyed by `(channel, groupKey)` and variations by `(channel, providerProductId)`. When the catalogue changes, variations move to their new listing in one transaction. Listings the plan no longer produces are `ARCHIVED` (kept, because orders reference them), and dropped products are deactivated. `GET /admin/listings/plan?channel=SHOPEE&format=markdown` shows the plan without saving it.
+`POST /admin/listings/apply {channel}` writes the plan as an idempotent upsert: listings are keyed by `(channel, groupKey)` and variations by `(channel, providerProductId)`. When the catalogue changes, variations move to their new listing in one transaction. Listings the plan no longer produces are `ARCHIVED` (kept, because orders reference them), and dropped products are deactivated. `GET /admin/listings/plan?channel=SHOPEE&format=markdown` shows the plan without saving it, and `GET /admin/listings/preview?channel=SHOPEE` says what applying it would change (listings created, changed or archived; SKUs added, moved or removed).
+
+### Editing the grouping
+
+The engine owns the *structure* (which products share a listing, and the tiers). An admin owns what a seller edits in Seller Centre, and the engine never overwrites it:
+
+| Edit | Endpoint | What happens |
+|---|---|---|
+| Price one SKU | `PUT /admin/variations/:id/price` | Override checked against the listing's price-range limit and break-even (§5); pushed to the marketplace by a job |
+| Rename a listing | `PATCH /admin/listings/:id {title}` | Kept in `titleOverride`, so regrouping keeps it; pushed to a published item (Shopee `update_item`, Lazada `UpdateProduct`); `null` restores the generated title |
+| Stop / resume selling a SKU | `PUT /admin/variations/:id/on-sale {onSale, reason}` | The SKU keeps its slot, so the marketplace item keeps its tiers; marketplaces get stock 0 (Shopee `update_stock`, Lazada quantity 0); website checkout refuses it; audited with the reason |
+| Regroup | `GET /admin/listings/preview` then `POST /admin/listings/apply` · `/publish` | Preview the change, apply it, publish new listings |
+
+All of this is in the console (§10.1): click a SKU in the grid, the pencil on a listing, or **Regroup…**.
 
 ## 4. Database structure
 
@@ -203,12 +216,12 @@ erDiagram
 |---|---|---|
 | Catalogue | `Destination`, `ProviderProduct` | A mirror of the provider, normalised: `allowanceKind` (DAILY_CAPPED / DAILY_UNLIMITED / TOTAL) + `allowanceMb` replace the provider's mix of `dataLimited`/`dataTotal`/`highSpeed`. `raw` keeps the untouched payload. Products are never deleted, only `DISCONTINUED`, because orders reference them. |
 | Pricing | `PricingRule` | Append-only rules (markup + USD→MYR), global or per channel; the latest wins. History for free. |
-| Listings | `Listing`, `ListingVariation`, `PriceChange` | A listing *belongs to one channel*, because grouping differs per channel. A variation maps to exactly one provider product. `@@unique([channel, providerProductId])` guarantees an incoming order line resolves to one product. `priceOverrideMyr` (admin) and `priceMyr` (effective, materialised) are separate, so "is this overridden?" and "what's the price range?" are simple reads. `pushedPriceMyr` + `priceSyncStatus` track what the marketplace actually has. |
+| Listings | `Listing`, `ListingVariation`, `PriceChange` | A listing *belongs to one channel*, because grouping differs per channel. A variation maps to exactly one provider product. `@@unique([channel, providerProductId])` guarantees an incoming order line resolves to one product. `priceOverrideMyr` (admin) and `priceMyr` (effective, materialised) are separate, so "is this overridden?" and "what's the price range?" are simple reads. `pushedPriceMyr` + `priceSyncStatus` track what the marketplace actually has. Admin edits that regrouping must not undo live in their own columns: `Listing.titleOverride`, `ListingVariation.delistedAt`. |
 | Orders | `Order`, `OrderItem`, `EsimUnit`, `PurchaseAttempt`, `EsimDelivery` | **`EsimUnit` is the centre of the model: one row per physical eSIM.** Quantity 3 means 3 units, each with its own provider order, ICCID, QR code, delivery, refund and cost. `OrderItem` snapshots product, price and cost so later catalogue changes never rewrite history. `PurchaseAttempt` is one provider create *intent* with its idempotency key (see §6). |
 | Refunds | `Refund`, `RefundLine` | A refund case per channel event; a line per refunded eSIM, holding **both** `buyerRefundMyr` and `providerCreditUsd` (+ status, ticket, who recorded it). |
 | Money | `LedgerEntry` | Append-only, signed, per order, with `kind`, `source` and a unique `sourceRef`. Profit = `SUM(amountMyr)`. See §8. |
 | Plumbing | `InboundEvent`, `Job`, `SyncCursor`, `ChannelCredential`, `AuditLog` | Webhook inbox (dedupe), outbox/queue, polling high-water marks, marketplace OAuth tokens, who-changed-what. |
-| Safeguards | `ProviderAccountState`, `ReconciliationIssue` | A single-row circuit breaker on the provider account (paused?, last balance, last reconciliation), and the discrepancy inbox, unique on `(kind, reference)` so overlapping reconciliation runs never double-report. See §10. |
+| Safeguards | `ProviderAccountState`, `ReconciliationIssue`, `OpsAlert` | A single-row circuit breaker on the provider account (paused?, last balance, last reconciliation), the discrepancy inbox, unique on `(kind, reference)` so overlapping reconciliation runs never double-report, and the alert history. See §10. |
 
 **Guarantees enforced by the database** (not only by code), some in raw SQL at the end of the migration because Prisma cannot express them:
 
@@ -377,12 +390,17 @@ It is laid out like a back-office app: a sidebar, a top bar with the connection 
   - a meter per listing shows its price ratio against Shopee's 7× limit;
   - "Colour by price" switches to a single-hue log scale, which shows *why* the rectangles fall where they do: price rises along both axes;
   - hovering a cell shows its SKU, price, provider cost, break-even and estimated profit per sale;
-  - a table view has the same data.
+  - a table view has the same data;
+  - **editing**: click a SKU to set or clear its price (estimated profit and break-even update as you type; a price below break-even needs an explicit, audited confirmation) or to take it off sale; rename a listing with the pencil; **Regroup…** previews what the engine would change, then applies and publishes it. Cells mark admin prices, failed marketplace pushes and SKUs off sale.
 
   Switch channel to see the same catalogue as 34 Shopee, 10 Lazada and 10 website listings. The grid is served by `GET /admin/listings/grid`.
 - **Profit:** period and group-by controls, KPI tiles, a revenue → fees → refunds → cost → credits → profit waterfall, profit by channel, destination or day, and the table.
 - **Refunds:** refund rate, buyer refunds against provider credits, leakage, and the list of provider credits still to claim.
-- **Safeguards:** circuit-breaker state and balance, reconciliation issues with "resolve" (audited), SKUs below break-even, recent alerts, dead jobs. The sidebar shows a count of open safeguard items. `npm run demo` leaves two real discrepancies here on purpose (a provider order whose response was lost, and a second eSIM issued for a delivered unit), so the page has something to show and resolve.
+- **Safeguards:** circuit-breaker state and balance; reconciliation issues with "resolve" (audited); SKUs below break-even with "fix price"; dead jobs with "retry"; and the alert history. The sidebar shows a count of open safeguard items. `npm run demo` leaves a normal trading day's problems here on purpose, so the page has real things to show and fix:
+  - two reconciliation discrepancies (a provider order whose response was lost, and a second eSIM issued for a delivered unit);
+  - a campaign price on Shopee that a 35% provider cost rise turned into a loss;
+  - a Shopee price push refused because the model is in a Flash Sale (a dead job: retry it, the sale has ended in the server's fake Shopee);
+  - the alerts those raised, plus a low balance and a 4010 pause that resumed after a top-up.
 
 Colours come from a palette that was checked with a validator for colour-blind separation. Identity is never conveyed by colour alone: cells carry listing labels, and there are outlines and table views. Light and dark themes are both supported.
 
@@ -428,7 +446,8 @@ Colours come from a palette that was checked with a validator for colour-blind s
   - provider balance, circuit-breaker state, open discrepancies, credits pending.
 
   State metrics are read from Postgres at scrape time, so every instance reports the same truth.
-- **Ops alerts** ([`ops-alerts.ts`](src/safeguards/ops-alerts.ts)): structured `alert=<code>` log lines, ready for a log-based alert rule, and visible in the console.
+- **Ops alerts** ([`ops-alerts.ts`](src/safeguards/ops-alerts.ts)): structured `alert=<code>` log lines, ready for a log-based alert rule, and stored in `OpsAlert`, so the console shows alerts from every process (API, workers, scripts). A job that gives up raises `JOB_DEAD`.
+- **Dead jobs** can be retried (`POST /admin/jobs/:id/retry`, audited). A marketplace rejecting a value (Shopee's per-model `failure_list`) is a permanent error: the job is parked at once instead of retrying ten times.
 - **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): type-check, lint, all tests against a Postgres service on Node 22 and 24, the 1,000-order stress test and the build.
 
 ## 11. API
@@ -445,7 +464,9 @@ All admin routes need `x-api-key: $ADMIN_API_KEY`; `x-actor: <name>` is written 
 | `POST /webhooks/provider` · `/webhooks/shopee` · `/webhooks/lazada` | Inbound webhooks (signature-verified) |
 | `POST /admin/catalogue/sync` | Pull the provider catalogue (`/products/list`, all pages) |
 | `GET /admin/listings/plan?channel=&format=markdown` | Dry-run grouping |
+| `GET /admin/listings/preview?channel=` | What applying the plan would change |
 | `POST /admin/listings/apply` · `/admin/listings/publish` | Write the plan · create marketplace listings |
+| `PATCH /admin/listings/:id` · `PUT /admin/variations/:id/on-sale` | Rename a listing · stop/resume selling a SKU |
 | `GET /admin/listings?channel=&destination=` | Listings with prices and sync status |
 | `GET/POST /admin/pricing/rules` · `PUT /admin/variations/:id/price` | Pricing rules · per-variation override |
 | `GET /admin/orders?channel&status&needsAttention&cursor` · `GET /admin/orders/:id` | Orders (cursor pagination) · full detail incl. attempts and refunds |
@@ -454,12 +475,12 @@ All admin routes need `x-api-key: $ADMIN_API_KEY`; `x-actor: <name>` is written 
 | `POST /admin/refunds/:id/decision` | Approve/reject a website refund |
 | `GET /admin/refunds/provider-credits/pending` · `POST /admin/refund-lines/:id/provider-credit` | Provider-credit work list · record a credit |
 | `GET /admin/reports/profit` · `GET /admin/reports/refunds` | Reports |
-| `POST /admin/marketplaces/:channel/poll` · `GET /admin/jobs/problems` | Poll now · dead/failing jobs |
+| `POST /admin/marketplaces/:channel/poll` · `GET /admin/jobs/problems` · `POST /admin/jobs/:id/retry` | Poll now · dead/failing jobs · retry a dead job |
 | `GET /admin/listings/grid?channel=` | The grouping as a grid: every product in its listing or dropped, with price, cost, break-even |
 | `GET /admin/pricing/below-break-even?channel=` | Active SKUs priced below break-even after fees |
 | `GET /admin/provider/status` · `POST /admin/provider/check-balance` · `POST /admin/provider/resume` | Circuit breaker and provider balance |
 | `GET /admin/reconciliation/issues` · `POST /admin/reconciliation/run` · `POST /admin/reconciliation/issues/:id/resolve` | Provider reconciliation |
-| `GET /admin/alerts` | Recent ops alerts |
+| `GET /admin/alerts?take=` | Ops alert history (all processes) |
 | `GET /console` · `GET /docs` · `GET /docs/openapi.json` · `GET /metrics` | Console · API reference · OpenAPI document · Prometheus metrics |
 
 The full, always-current list with request schemas is at `/docs`.
@@ -482,7 +503,7 @@ npm run test:stress      # 1,000 orders on 4 instances (§10.3)
 npm run typecheck && npm run lint
 ```
 
-**115 tests in 12 files.** Integration tests boot the *real* Nest application against a real PostgreSQL database (`esim_test`), with the provider and marketplaces replaced by in-process fakes. The fakes return the platforms' own payload shapes and record what we send them, so the real adapter mapping code is exercised. The job worker is off in tests; each test runs jobs and delivers provider webhooks explicitly, so every step is visible and deterministic.
+**121 tests in 13 files.** Integration tests boot the *real* Nest application against a real PostgreSQL database (`esim_test`), with the provider and marketplaces replaced by in-process fakes. The fakes return the platforms' own payload shapes and record what we send them, so the real adapter mapping code is exercised. The job worker is off in tests; each test runs jobs and delivers provider webhooks explicitly, so every step is visible and deterministic.
 
 | Area | What is covered |
 |---|---|
@@ -495,6 +516,7 @@ npm run typecheck && npm run lint
 | Refunds (integration) | Case 1 website (request idempotent, QR hidden, full credit, profit); refund before purchase (nothing bought or delivered); refund during purchase (late eSIM kept, not delivered, credit pending); rejected refund releases delivery; case 2 Shopee return after use (buyer vs provider amounts, 409 on conflicting credit, credit above cost refused); case 3 Lazada 1 of 3 and Shopee "least-used unit" selection; Shopee cancellation |
 | Pricing & reports (integration) | Re-applying the plan is a no-op; override pushed to Shopee in one call; 7× violation refused with the allowed range while Lazada accepts it; clearing an override; channel rule reprices only that channel and queues one push per listing; profit report equals the ledger; refund report; every job type has a handler |
 | Safeguards (integration) | 4010 pauses all purchasing after one provider call, waiting purchases keep their attempts, and a top-up resumes and delivers everything; low-balance warning fires once and re-arms; manual resume audited; break-even refusal, acknowledged loss, leak report; a loss-making Shopee markup refused with nothing written; reconciliation finds each of 5 planted discrepancies once with the money at stake, finds nothing on clean data, resolves with audit |
+| Console editing (integration) | A Shopee price refused during a Flash Sale becomes one dead job (no pointless retries) with a `JOB_DEAD` alert, and an admin retry pushes it once the sale ends; alerts are read from the database; a cost rise that strands an admin price is listed below break-even and alerted; a renamed listing keeps its title across regrouping and reaches Shopee; a SKU taken off sale gets stock 0 on Shopee and is refused by website checkout until resumed; the preview of an unchanged catalogue is empty |
 | Operations (integration) | Every registered route appears in the OpenAPI document; request schemas come from the validators; docs served without a CDN and without path traversal; grid places all 570 products exactly once; console served with CSP; metrics in Prometheus format |
 | Properties (unit, fast-check) | See §10.3 |
 | Concurrency (stress) | See §10.3 |
@@ -523,7 +545,8 @@ npm run typecheck && npm run lint
 - **A daily FX rate table** (bank rate at the time of each provider top-up), instead of one configured rate.
 - **Catalogue sync on a schedule**, with a regrouping diff that pushes structural listing changes to the marketplaces.
 - **Alert routing:** send `OpsAlerts` to Slack/PagerDuty, and add Prometheus alert rules on queue lag, dead jobs and `esim_provider_purchasing_paused`.
-- **Console write actions** beyond resolve/resume: refund decisions, recording provider credits, price overrides with the allowed range and break-even shown live. Plus per-user login instead of a shared API key.
+- **More console write actions:** refund decisions and recording provider credits (prices, listing titles, on-sale state, regrouping, job retries and reconciliation are already there). Plus per-user login instead of a shared API key.
+- **Regrouping a published listing's tiers on the marketplace:** today a regroup changes our listings and publishes new ones; reshaping an item that is already live on Shopee/Lazada (`init_tier_variation` / `update_tier_variation`) is the next step.
 - **Response schemas in the OpenAPI document**, and contract tests against the Shopee/Lazada sandboxes.
 
 ---

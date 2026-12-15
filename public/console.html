@@ -204,6 +204,16 @@
   .c { width: 34px; height: 30px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 650; cursor: default; position: relative; }
   .c.none { border: 1px dashed var(--grid); }
   .c.dropped { background: repeating-linear-gradient(45deg, var(--hatch) 0 1.5px, transparent 1.5px 6px); color: var(--text-secondary); }
+  .c.edit { cursor: pointer; }
+  .c.off { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.7) 0 2px, transparent 2px 5px) !important; opacity: .7; }
+  .c .flag { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--surface-1); box-shadow: 0 0 0 1.5px var(--edge); }
+  .c .flag.fail { background: var(--critical); box-shadow: 0 0 0 1.5px var(--surface-1); }
+  .keys { display: flex; flex-wrap: wrap; gap: 14px; color: var(--text-tertiary); font-size: 12px; margin: -2px 0 10px; }
+  .keys span { display: inline-flex; align-items: center; gap: 6px; }
+  .keys .k { width: 16px; height: 14px; border-radius: 3px; background: var(--series-1); position: relative; }
+  .keys .k.off { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.7) 0 2px, transparent 2px 5px); opacity: .7; }
+  .keys .k .flag { position: absolute; top: 1px; right: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--surface-1); box-shadow: 0 0 0 1.5px var(--edge); }
+  .keys .k .flag.fail { background: var(--critical); box-shadow: 0 0 0 1.5px var(--surface-1); }
   .c:hover { outline: 2px solid var(--text-primary); outline-offset: 1px; z-index: 2; }
   .axis-note { color: var(--text-tertiary); font-size: 11.5px; margin-bottom: 6px; }
   .sw { width: 28px; height: 20px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-weight: 650; font-size: 11px; }
@@ -238,6 +248,32 @@
   .dlg-f { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 14px 14px; }
   .field { display: grid; gap: 6px; font-weight: 550; font-size: 12px; color: var(--text-secondary); }
   .field input { width: 100%; height: 36px; }
+  dialog.wide { width: min(580px, 94vw); }
+  .ed-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+  .ed-stats div { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .ed-stats span { display: block; font-size: 11px; color: var(--text-secondary); font-weight: 550; }
+  .ed-stats b { display: block; margin-top: 2px; font-variant-numeric: tabular-nums; font-size: 14px; }
+  .ed-row { display: flex; gap: 12px; align-items: flex-end; }
+  .ed-row .field { flex: 1; }
+  .ed-preview { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; }
+  .ed-preview.bad { background: var(--crit-soft); border-color: color-mix(in srgb, var(--critical) 35%, transparent); color: var(--crit-text); }
+  .ed-preview.ok b { color: var(--good-text); }
+  .ed-ack { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: 13px; color: var(--text-primary); }
+  .ed-badges { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 0; }
+  .ed-note { font-size: 12px; color: var(--text-tertiary); margin-top: 12px; }
+  .dlg-f .grow { flex: 1; }
+  .alert.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warning) 45%, transparent); color: var(--warn-text); }
+  .alert.warn b { color: var(--text-primary); }
+  .alert.good { background: var(--good-soft); border-color: color-mix(in srgb, var(--good) 35%, transparent); color: var(--good-text); }
+  .alert.good b { color: var(--text-primary); }
+  .diff { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .diff div { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .diff span { display: block; font-size: 11px; color: var(--text-secondary); font-weight: 550; }
+  .diff b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .diff-list { margin: 0 0 10px; padding: 0; list-style: none; max-height: 180px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  .diff-list li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--border); font-size: 12.5px; }
+  .diff-list li:first-child { border-top: 0; }
+  .legend .act { width: 1%; white-space: nowrap; }
   .field-err { color: var(--crit-text); font-size: 12px; margin-top: 6px; min-height: 1em; }
   .toasts { position: fixed; right: 20px; bottom: 20px; display: grid; gap: 8px; z-index: 60; }
   .toast { display: flex; align-items: center; gap: 10px; min-width: 280px; max-width: 420px; padding: 12px 14px; border-radius: 10px; background: var(--surface-1); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: tin .18s ease-out; }
@@ -355,6 +391,8 @@
   </form>
 </dialog>
 
+<dialog id="edlg" class="wide" aria-labelledby="ed-t"><form method="dialog" id="ed-f"></form></dialog>
+
 <script>
 'use strict';
 // ---- helpers --------------------------------------------------------------------
@@ -391,6 +429,9 @@ const ICONS = {
   check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
+  play: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
   coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7"/><path d="M9 15v2c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.7-2.7-3-6-3"/>',
@@ -448,16 +489,18 @@ function toast(message, kind = 'info') {
   setTimeout(() => el.remove(), 4500);
 }
 
-function ask({ title, text, label, confirm }) {
+/** Resolves with the trimmed text, '' when allowEmpty and left empty, or null when cancelled. */
+function ask({ title, text, label, confirm, value = '', allowEmpty = false }) {
   const dlg = $('#askdlg');
   $('#ask-t').textContent = title;
   $('#ask-d').textContent = text;
   $('#ask-l').textContent = label;
   $('#ask-ok').textContent = confirm;
-  $('#ask-v').value = '';
+  $('#ask-v').value = value;
+  $('#ask-v').required = !allowEmpty;
   dlg.returnValue = '';
   dlg.showModal();
-  return new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok' ? $('#ask-v').value.trim() || null : null), { once: true }));
+  return new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok' ? $('#ask-v').value.trim() : null), { once: true }));
 }
 
 // ---- theme --------------------------------------------------------------------------
@@ -499,7 +542,7 @@ async function api(path, opts = {}) {
     setConn('bad');
     throw Object.assign(new Error('The admin API key was not accepted.'), { status: 401 });
   }
-  if (!res.ok) throw Object.assign(new Error([].concat(body?.message ?? `${res.status} ${res.statusText}`).join('; ')), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error([].concat(body?.message ?? `${res.status} ${res.statusText}`).join('; ')), { status: res.status, body });
   setConn('ok');
   return body;
 }
@@ -670,24 +713,27 @@ async function renderListings(el, live) {
   ];
 
   el.innerHTML = `
-    ${head('Listing grouping', 'How the provider catalogue becomes marketplace listings. Pick a destination on the left to see its grid: each coloured rectangle is one listing.')}
+    ${head('Listing grouping', 'How the provider catalogue becomes marketplace listings. Pick a destination on the left to see its grid: each coloured rectangle is one listing. Click a SKU to price it or take it off sale.',
+      `<button class="btn primary" type="button" id="regroup">${ic('layers')}Regroup…</button>`)}
     <div class="toolbar">
       <span class="ctl">Channel ${seg('channel', CHANNELS.map((c) => [c, ch(c)]), L.channel)}</span>
       <span class="ctl">Colour by ${seg('colour', [['listing', 'Listing'], ['price', 'Price']], L.colour)}</span>
       <span class="spacer"></span>
       ${seg('view', [['grid', 'Grid'], ['table', 'Table']], L.view)}
     </div>
-    <div class="rules">${ic('info')}<div><b>${esc(ch(L.channel))} rules.</b> Every listing has ${limits[0]}, ${limits[1]}, and ${limits[2]}. The solver covers each destination’s grid with as few rectangles as those rules allow; a product that fits no rectangle is dropped, with the reason shown.</div></div>
+    <div class="rules">${ic('info')}<div><b>${esc(ch(L.channel))} rules.</b> Every listing has ${limits[0]}, ${limits[1]}, and ${limits[2]}. The solver covers each destination’s grid with as few rectangles as those rules allow; a product that fits no rectangle is dropped, with the reason shown. Rule price: provider cost × USD→MYR ${esc(data.pricing.usdToMyr)} × markup ${esc(data.pricing.markup)}; ${esc(ch(L.channel))} keeps ${esc(data.pricing.channelFeePct)}% in fees.</div></div>
     <div class="kpis">
       ${kpi('Listings', cnt(data.totals.listings, 'int'), `${int(data.totals.products)} provider products`)}
       ${kpi('SKUs listed', cnt(data.totals.skus, 'int'), `Largest listing ${biggest}${p.maxSkusPerListing ? ` of ${p.maxSkusPerListing} allowed` : ' (no limit)'}`)}
       ${kpi('Dropped', cnt(data.totals.dropped, 'int'), 'Each with a reason (hatched cells)', data.totals.dropped ? 'warn' : '')}
+      ${(() => { const cells = data.buckets.flatMap((b) => b.cells.filter((c) => c.listing)); const off = cells.filter((c) => c.onSale === false).length, adm = cells.filter((c) => c.overridden).length, fail = cells.filter((c) => c.priceSync === 'FAILED').length;
+        return kpi('Admin edits', cnt(adm, 'int'), `admin prices · ${off} off sale${fail ? ` · <span class="neg">${fail} push failed</span>` : ''}`, fail ? 'crit' : off ? 'warn' : ''); })()}
       ${kpi('Worst price ratio', cnt(worst, 'x'), maxRatio ? `Limit ${maxRatio}× per listing` : 'No price-range limit', maxRatio && worst > maxRatio ? 'crit' : '')}
-      ${kpi('Pricing', `×${esc(data.pricing.markup)}`, `USD→MYR ${esc(data.pricing.usdToMyr)} · fees ${esc(data.pricing.channelFeePct)}%`)}
     </div>
     <div id="lbody"></div>`;
   const again = () => { el.classList.add('animate'); return renderListings(el, live).then(() => countUp(el)).catch((e) => toast(e.message, 'crit')); };
   bindSeg(el, L, again);
+  $('#regroup', el).onclick = () => openRegroup(data);
 
   const body = $('#lbody', el);
   if (L.view === 'table') { listingTable(body, buckets); return; }
@@ -736,7 +782,7 @@ function renderBucket(host, b, maxRatio) {
     const id = cellsById.push(c) - 1;
     if (!c.listing) return `<div class="c dropped" data-tip="${id}" data-l="x" style="--d:${r + ci}" aria-label="${esc(c.label)}: dropped">×</div>`;
     // Listing rectangles: a 2px ink edge wherever the neighbour belongs to another listing.
-    const me = c.listing, edges = [];
+    const me = c.listing, edges = [], editable = Boolean(c.variationId);
     if (owner(r - 1, ci) !== me) edges.push('inset 0 2px 0 var(--edge)');
     if (owner(r + 1, ci) !== me) edges.push('inset 0 -2px 0 var(--edge)');
     if (owner(r, ci - 1) !== me) edges.push('inset 2px 0 0 var(--edge)');
@@ -744,21 +790,26 @@ function renderBucket(host, b, maxRatio) {
     let bg, fg;
     if (L.colour === 'listing') { bg = `var(--series-${slotOf(me)})`; fg = slotOf(me) === 4 ? 'var(--on-fill-yellow)' : 'var(--on-fill)'; }
     else { const s = step(Number(c.priceMyr)); bg = RAMP[s]; fg = s >= 7 ? '#ffffff' : '#191919'; }
-    return `<div class="c" data-tip="${id}" data-l="${me}" style="--d:${r + ci};background:${bg};color:${fg};box-shadow:${edges.join(',') || 'none'}" aria-label="${esc(c.label)}: listing ${me}">${L.colour === 'listing' ? `L${me}` : ''}</div>`;
+    const flag = c.priceSync === 'FAILED' ? '<span class="flag fail"></span>' : c.overridden ? '<span class="flag"></span>' : '';
+    const state = [c.overridden && 'admin price', c.onSale === false && 'off sale', c.priceSync === 'FAILED' && 'price push failed'].filter(Boolean).join(', ');
+    return `<div class="c${editable ? ' edit' : ''}${c.onSale === false ? ' off' : ''}" data-tip="${id}" data-l="${me}"${editable ? ` role="button" tabindex="0" data-edit="${id}"` : ''} style="--d:${r + ci};background-color:${bg};color:${fg};box-shadow:${edges.join(',') || 'none'}" aria-label="${esc(c.label)}: listing ${me}${state ? `, ${state}` : ''}">${L.colour === 'listing' ? `L${me}` : ''}${flag}</div>`;
   }).join('')).join('');
   const dropped = b.cells.filter((c) => !c.listing);
   const skus = b.cells.length - dropped.length;
   const reasons = [...new Set(dropped.map((c) => c.dropped.replace(/^.*?: /, '')))];
-  const legend = `<table class="tbl legend"><thead><tr><th></th><th>Listing title</th><th class="r">SKUs</th><th class="r">Price range</th><th class="r">${maxRatio ? `Price ratio · limit ${maxRatio}×` : 'Price ratio'}</th></tr></thead><tbody>${b.listings.map((l) => {
+  const market = L.channel !== 'WEBSITE';
+  const legend = `<table class="tbl legend"><thead><tr><th></th><th>Listing title</th><th class="r">SKUs</th><th class="r">Price range</th><th class="r">${maxRatio ? `Price ratio · limit ${maxRatio}×` : 'Price ratio'}</th><th class="act"></th></tr></thead><tbody>${b.listings.map((l) => {
     const r = Number(l.priceRatio);
     const meter = maxRatio
       ? `<span class="meter" title="Highest price ÷ lowest price, against the ${maxRatio}× limit"><span class="t"><span class="f" style="width:${Math.min(100, (r / maxRatio) * 100)}%"></span></span><span class="num">${r.toFixed(2)}×</span></span>`
       : `<span class="num">${r.toFixed(2)}×</span>`;
-    return `<tr data-l="${l.n}"><td>${swatch(l.n)}</td><td>${esc(l.title)}</td><td class="r">${l.skus}</td><td class="r">${rm(l.minPriceMyr)} – ${rm(l.maxPriceMyr).replace('RM ', '')}</td><td class="r">${meter}</td></tr>`;
+    const tags = [l.renamed ? badge('Renamed', 'info') : '', market && l.id && !l.published ? badge('Not published', 'warn') : '', !l.id ? badge('Not saved yet', 'warn') : ''].join(' ');
+    return `<tr data-l="${l.n}"><td>${swatch(l.n)}</td><td>${esc(l.title)} ${tags}</td><td class="r">${l.skus}</td><td class="r">${rm(l.minPriceMyr)} – ${rm(l.maxPriceMyr).replace('RM ', '')}</td><td class="r">${meter}</td><td class="act">${l.id ? `<button class="btn ghost icon-btn sm" type="button" data-rename="${l.n}" title="Rename listing" aria-label="Rename ${esc(l.title)}">${ic('edit')}</button>` : ''}</td></tr>`;
   }).join('')}</tbody></table>`;
 
   host.innerHTML = card(`${b.destinationName} · ${TYPE[b.productType]}`, `Rows: ${b.productType === 'DAILY_PACK' ? 'data per day' : 'total data'} · columns: validity in days`,
-    `<div class="hint">${ic('info')}Hover a cell or a listing to highlight it; the tooltip shows price, cost and margin.</div>
+    `<div class="hint">${ic('info')}Hover a cell or a listing to highlight it. Click a SKU to change its price or take it off sale.</div>
+     <div class="keys"><span><span class="k"><span class="flag"></span></span>Admin price</span><span><span class="k"><span class="flag fail"></span></span>Price push failed</span><span><span class="k off"></span>Off sale</span><span><span class="k" style="background:repeating-linear-gradient(45deg, var(--hatch) 0 1.5px, transparent 1.5px 6px)"></span>Dropped</span></div>
      <div class="grid-wrap"><div class="g" style="grid-template-columns: auto repeat(${b.cols.length}, 34px)"><div></div>${b.cols.map((d) => `<div class="h">${d}d</div>`).join('')}${cells}</div></div>
      ${L.colour === 'price' ? `<div class="ramp">${rm(Math.exp(lo))}<div class="bar" style="background:linear-gradient(90deg, ${RAMP.join(',')})"></div>${rm(Math.exp(hi))} <span>(log scale, this group)</span></div>` : ''}
      <div class="legend-tbl">${legend}</div>
@@ -770,6 +821,18 @@ function renderBucket(host, b, maxRatio) {
   const hl = (n) => items.forEach((x) => { x.classList.toggle('dim', n !== null && x.dataset.l !== n); x.classList.toggle('hl', n !== null && x.dataset.l === n); });
   host.onmouseover = (e) => { const t = e.target.closest('[data-l]'); hl(t ? t.dataset.l : null); };
   host.onmouseleave = () => hl(null);
+  const edit = (i) => {
+    const c = cellsById[Number(i)], l = b.listings[c.listing - 1];
+    tip.style.display = 'none';
+    openSku({ ...c, channel: L.channel, label: `${b.destinationName} · ${c.label}`, listing: l?.title });
+  };
+  host.onclick = (e) => {
+    const t = e.target.closest('[data-edit]');
+    if (t) return edit(t.dataset.edit);
+    const r = e.target.closest('[data-rename]');
+    if (r) renameListing(b.listings[Number(r.dataset.rename) - 1]);
+  };
+  host.onkeydown = (e) => { const t = e.target.closest('[data-edit]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); edit(t.dataset.edit); } };
   bindTips($('.g', host), (i) => {
     const c = cellsById[Number(i)];
     const l = c.listing ? b.listings[c.listing - 1] : null;
@@ -777,11 +840,12 @@ function renderBucket(host, b, maxRatio) {
       <div class="muted">${l ? `L${l.n} · ${esc(l.title)}` : `Dropped: ${esc(c.dropped)}`}</div>
       ${kv([
         ['Seller SKU', esc(c.sku ?? '–')],
-        ['Price', rm(c.priceMyr) + (c.overridden ? ' (override)' : '')],
+        ['Price', rm(c.priceMyr) + (c.overridden ? ' (admin)' : '')],
         ['Provider cost', `${rm(c.costMyr)} (USD ${esc(c.costUsd)})`],
         ['Break-even', rm(c.breakEvenPriceMyr)],
         ['Est. profit / sale', rm(c.estimatedProfitMyr)],
-      ])}`;
+        ...(c.listing ? [['Status', [c.onSale === false ? 'Off sale' : 'On sale', c.priceSync === 'FAILED' ? 'push failed' : c.priceSync === 'PENDING' ? 'push queued' : ''].filter(Boolean).join(' · ')]] : []),
+      ])}${c.variationId && c.listing ? '<div class="muted" style="margin-top:6px">Click to edit</div>' : ''}`;
   });
 }
 
@@ -789,23 +853,180 @@ function listingTable(body, buckets) {
   const all = buckets.flatMap((b) => b.cells.map((c) => ({
     b, c, text: `${b.destinationName} ${TYPE[b.productType]} ${c.label} ${c.sku ?? ''} ${c.listing ? b.listings[c.listing - 1].title : c.dropped}`.toLowerCase(),
   })));
-  const cols = [{ h: 'Destination' }, { h: 'Type' }, { h: 'Product' }, { h: 'Listing' }, { h: 'Seller SKU' }, { h: 'Price', r: true }, { h: 'Cost', r: true }, { h: 'Break-even', r: true }, { h: 'Est. profit / sale', r: true }];
+  const cols = [{ h: 'Destination' }, { h: 'Type' }, { h: 'Product' }, { h: 'Listing' }, { h: 'Seller SKU' }, { h: 'Price', r: true }, { h: 'Cost', r: true }, { h: 'Break-even', r: true }, { h: 'Est. profit / sale', r: true }, { h: '' }];
   body.innerHTML = card('Products', '&nbsp;', '<div id="ltbl"></div>', {
     flush: true,
     actions: `<input id="tq" type="search" class="search" placeholder="Search product, SKU or listing…" aria-label="Search products" value="${esc(L.tq)}">`,
   });
   const draw = () => {
     const q = L.tq.trim().toLowerCase();
-    const rows = all.filter((x) => !q || x.text.includes(q)).map(({ b, c }) => [
+    const shown = all.filter((x) => !q || x.text.includes(q));
+    const rows = shown.map(({ b, c }, i) => [
       esc(b.destinationName), TYPE[b.productType], esc(c.label),
       c.listing ? `${swatch(c.listing)} ${esc(b.listings[c.listing - 1].title)}` : `${badge('Dropped', 'warn')} <span class="muted">${esc(c.dropped)}</span>`,
-      `<code>${esc(c.sku ?? '–')}</code>`, rm(c.priceMyr), rm(c.costMyr), rm(c.breakEvenPriceMyr), money(c.estimatedProfitMyr),
+      `<code>${esc(c.sku ?? '–')}</code>${c.onSale === false ? ` ${badge('Off sale', 'warn')}` : ''}${c.priceSync === 'FAILED' ? ` ${badge('Push failed', 'crit')}` : ''}`,
+      `${rm(c.priceMyr)}${c.overridden ? ` ${badge('Admin', 'info')}` : ''}`, rm(c.costMyr), rm(c.breakEvenPriceMyr), money(c.estimatedProfitMyr),
+      c.listing && c.variationId ? `<button class="btn sm" type="button" data-row="${i}">Edit</button>` : '',
     ]);
     $('#ltbl', body).innerHTML = table(cols, rows, 'No product matches this search.', { max: false, emptyIcon: 'info' });
     $('.card-h p', body).textContent = `${int(rows.length)} of ${int(all.length)} provider products on ${ch(L.channel)}`;
+    $$('[data-row]', body).forEach((btn) => (btn.onclick = () => {
+      const { b, c } = shown[Number(btn.dataset.row)];
+      openSku({ ...c, channel: L.channel, label: `${b.destinationName} · ${c.label}`, listing: b.listings[c.listing - 1]?.title });
+    }));
   };
   $('#tq', body).oninput = (e) => { L.tq = e.target.value; draw(); };
   draw();
+}
+
+// ---- editing: one SKU ---------------------------------------------------------------------
+const after = (msg) => { toast(msg, 'good'); cache.clear(); render({ soft: true }); updateNavCount(); };
+const SYNC = { IN_SYNC: ['In sync', 'good'], PENDING: ['Push queued', 'info'], FAILED: ['Push failed', 'crit'], NOT_APPLICABLE: null };
+
+/**
+ * Price and on-sale editor for one SKU. `s` comes from a grid cell or a below-break-even row:
+ * { variationId, channel, sku, label, listing, priceMyr, rulePriceMyr?, overridden, costMyr?,
+ *   breakEvenPriceMyr, estimatedProfitMyr, channelFeePct, onSale, priceSync?, priceSyncError? }
+ */
+function openSku(s) {
+  const dlg = $('#edlg'), form = $('#ed-f');
+  const fee = Number(s.channelFeePct), price0 = Number(s.priceMyr);
+  const cost = s.costMyr != null ? Number(s.costMyr) : price0 * (1 - fee / 100) - Number(s.estimatedProfitMyr);
+  const be = Number(s.breakEvenPriceMyr);
+  const market = s.channel !== 'WEBSITE';
+  const sync = s.priceSync && SYNC[s.priceSync];
+  form.innerHTML = `
+    <div class="dlg-h"><span class="dlg-ic">${ic('edit')}</span><div><h2 id="ed-t">${esc(s.sku)}</h2><p>${esc(s.label)}${s.listing ? ` · ${esc(s.listing)}` : ''}</p>
+      <div class="ed-badges">${badge(ch(s.channel))}${s.onSale === false ? badge('Off sale', 'warn', true) : badge('On sale', 'good', true)}${s.overridden ? badge('Admin price', 'info') : badge('Rule price')}${sync ? badge(sync[0], sync[1], true) : ''}</div></div></div>
+    <div class="dlg-b">
+      ${s.priceSyncError ? `<div class="alert crit">${ic('alert')}<div><b>${esc(ch(s.channel))} did not take the last price</b><div>${esc(s.priceSyncError)}</div></div></div>` : ''}
+      <div class="ed-stats">
+        <div><span>Provider cost</span><b>${rm(cost)}</b></div>
+        <div><span>Break-even</span><b>${rm(be)}</b></div>
+        <div><span>Rule price</span><b>${s.rulePriceMyr ? rm(s.rulePriceMyr) : '–'}</b></div>
+        <div><span>Current price</span><b>${rm(price0)}</b></div>
+      </div>
+      <div class="ed-row"><label class="field"><span>Selling price on ${esc(ch(s.channel))} (RM)</span><input id="ed-p" type="number" inputmode="decimal" min="0.01" step="0.01" value="${price0.toFixed(2)}" required></label></div>
+      <div class="ed-preview" id="ed-pv"></div>
+      <label class="ed-ack" id="ed-ackl" hidden><input type="checkbox" id="ed-ack"> <span>I know this price loses money on every sale and want it anyway (recorded in the audit log).</span></label>
+      <div class="field-err" id="ed-err"></div>
+      <div class="ed-note">${market ? `Saved prices go to ${esc(ch(s.channel))} through a background job, one API call per listing. ` : ''}Every change is kept in the price history and the audit log.</div>
+    </div>
+    <div class="dlg-f">
+      <button class="btn" type="button" id="ed-sale">${s.onSale === false ? `${ic('play')}Resume selling` : `${ic('pause')}Stop selling…`}</button>
+      <span class="grow"></span>
+      ${s.overridden ? '<button class="btn" type="button" id="ed-clear">Use rule price</button>' : ''}
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" type="submit" id="ed-save">Save price</button>
+    </div>`;
+  const input = $('#ed-p', form), pv = $('#ed-pv', form), ackl = $('#ed-ackl', form), ack = $('#ed-ack', form), err = $('#ed-err', form);
+  const preview = () => {
+    const p = Number(input.value);
+    if (!(p > 0)) { pv.className = 'ed-preview'; pv.textContent = 'Enter a price above zero.'; ackl.hidden = true; return; }
+    const profit = p * (1 - fee / 100) - cost, below = p < be;
+    pv.className = `ed-preview ${below ? 'bad' : 'ok'}`;
+    pv.innerHTML = below
+      ? `<b>Loses ${rm(Math.max(0, -profit))} per sale.</b> RM ${(be - p).toFixed(2)} below break-even after the ${fee}% channel fee.`
+      : `Estimated profit <b>${rm(profit)}</b> per sale (${((profit / p) * 100).toFixed(1)}% margin) after the ${fee}% channel fee.`;
+    ackl.hidden = !below;
+    if (!below) ack.checked = false;
+  };
+  input.oninput = () => { err.textContent = ''; preview(); };
+  preview();
+  const run = async (btn, fn) => {
+    err.textContent = '';
+    btn.disabled = true;
+    try { await fn(); dlg.close(); } catch (e) {
+      const d = e.body?.details;
+      err.textContent = Array.isArray(d) && d[0]?.allowedPriceRangeMyr ? `${e.message} Allowed range on this listing: RM ${d[0].allowedPriceRangeMyr.join(' – RM ')}.` : e.message;
+    } finally { btn.disabled = false; }
+  };
+  form.onsubmit = (ev) => {
+    ev.preventDefault();
+    const p = Number(input.value);
+    if (p < be && !ack.checked) { err.textContent = 'Tick the box to confirm a price below break-even.'; ack.focus(); return; }
+    run($('#ed-save', form), async () => {
+      const r = await api(`/admin/variations/${s.variationId}/price`, { method: 'PUT', body: JSON.stringify({ priceMyr: p.toFixed(2), acknowledgeLoss: p < be || undefined }) });
+      after(`${s.sku} now ${rm(r.priceMyr)}${market ? ` · push to ${ch(s.channel)} queued` : ''}`);
+    });
+  };
+  const clear = $('#ed-clear', form);
+  if (clear) clear.onclick = () => run(clear, async () => {
+    const r = await api(`/admin/variations/${s.variationId}/price`, { method: 'PUT', body: JSON.stringify({ priceMyr: null }) });
+    after(`${s.sku} back on the rule price, ${rm(r.priceMyr)}`);
+  });
+  const sale = $('#ed-sale', form);
+  sale.onclick = async () => {
+    if (s.onSale === false) return run(sale, async () => {
+      await api(`/admin/variations/${s.variationId}/on-sale`, { method: 'PUT', body: JSON.stringify({ onSale: true }) });
+      after(`${s.sku} is on sale again`);
+    });
+    dlg.close();
+    const reason = await ask({ title: `Stop selling ${s.sku}`, text: `The SKU keeps its place in the listing. ${market ? `${ch(s.channel)} gets stock 0 for it` : 'The website checkout refuses it'} until it is resumed.`, label: 'Reason (kept in the audit log)', confirm: 'Stop selling' });
+    if (!reason) return;
+    try {
+      await api(`/admin/variations/${s.variationId}/on-sale`, { method: 'PUT', body: JSON.stringify({ onSale: false, reason }) });
+      after(`${s.sku} taken off sale`);
+    } catch (e) { toast(e.message, 'crit'); }
+  };
+  dlg.returnValue = '';
+  dlg.showModal();
+  input.select();
+}
+
+// ---- editing: listings ------------------------------------------------------------------------
+async function renameListing(l) {
+  const limit = L.channel === 'SHOPEE' ? 120 : 255;
+  const title = await ask({
+    title: 'Rename listing', value: l.title, allowEmpty: true, confirm: 'Save title', label: `Listing title (up to ${limit} characters)`,
+    text: `Generated: “${l.generatedTitle}”. Your title is kept when the grouping is re-run${L.channel === 'WEBSITE' ? '' : ` and is sent to ${ch(L.channel)}`}. Leave it empty to go back to the generated one.`,
+  });
+  if (title === null) return;
+  try {
+    const r = await api(`/admin/listings/${l.id}`, { method: 'PATCH', body: JSON.stringify({ title: title || null }) });
+    after(r.renamed ? 'Listing renamed' : 'Generated title restored');
+  } catch (e) { toast(e.message, 'crit'); }
+}
+
+async function openRegroup(data) {
+  const dlg = $('#edlg'), form = $('#ed-f'), c = L.channel, market = c !== 'WEBSITE';
+  const unpublished = data.buckets.flatMap((b) => b.listings).filter((l) => !l.published).length;
+  form.innerHTML = `<div class="dlg-h"><span class="dlg-ic">${ic('layers')}</span><div><h2 id="ed-t">Regroup ${esc(ch(c))} listings</h2><p>Runs the grouping engine on today’s catalogue and prices, and shows what would change before anything is saved.</p></div></div>
+    <div class="dlg-b" id="rg-b"><div class="sk" style="height:64px;margin-bottom:10px"></div><div class="sk" style="height:120px"></div></div>
+    <div class="dlg-f">${market ? `<button class="btn" type="button" id="rg-pub"${unpublished ? '' : ' disabled'} title="${unpublished ? `${unpublished} listing(s) not on ${esc(ch(c))} yet` : 'Every listing is already published'}">${ic('upload')}Publish ${unpublished ? `${unpublished} new` : ''}</button>` : ''}<span class="grow"></span><button class="btn" value="cancel" formnovalidate>Close</button><button class="btn primary" type="button" id="rg-apply" disabled>Apply changes</button></div>`;
+  dlg.returnValue = '';
+  dlg.showModal();
+  const pub = $('#rg-pub', form);
+  if (pub) pub.onclick = async () => {
+    pub.disabled = true;
+    try { const r = await api('/admin/listings/publish', { method: 'POST', body: JSON.stringify({ channel: c }) }); dlg.close(); after(`Published ${r.published} listing(s) on ${ch(c)}${r.pending ? `, ${r.pending} failed` : ''}`); }
+    catch (e) { toast(e.message, 'crit'); pub.disabled = false; }
+  };
+  let p;
+  try { p = await api(`/admin/listings/preview?channel=${c}`); } catch (e) { $('#rg-b', form).innerHTML = `<div class="alert crit">${ic('alert')}<div><b>Could not build the plan</b><div>${esc(e.message)}</div></div></div>`; return; }
+  const changes = p.listings.new.length + p.listings.changed.length + p.listings.archived.length + p.skus.added + p.skus.moved + p.skus.removed;
+  const list = (title, rows, tone) => rows.length ? `<div class="hint">${esc(title)}</div><ul class="diff-list">${rows.map((l) => `<li><span>${esc(l.title)}</span>${badge(`${l.skus} SKUs`, tone)}</li>`).join('')}</ul>` : '';
+  $('#rg-b', form).innerHTML = `
+    ${!p.valid ? `<div class="alert crit">${ic('alert')}<div><b>The plan breaks ${esc(ch(c))} limits</b><div>${esc(p.violations.map((v) => v.message ?? JSON.stringify(v)).join('; '))}</div></div></div>`
+      : changes === 0 ? `<div class="alert good">${ic('check')}<div><b>Already up to date</b><div>The saved listings match today’s catalogue: ${int(p.listings.planned)} listings, ${int(p.skus.planned)} SKUs. Nothing to apply.</div></div></div>`
+      : `<div class="alert warn">${ic('info')}<div><b>${int(changes)} change${changes > 1 ? 's' : ''} to apply</b><div>Seller SKUs never change, so open orders still match. Archived listings are kept for order history.</div></div></div>`}
+    <div class="diff">
+      <div><span>Listings</span><b>${int(p.listings.planned)}</b> <span>now ${int(p.listings.current)}</span></div>
+      <div><span>SKUs added</span><b>${int(p.skus.added)}</b></div>
+      <div><span>SKUs moved</span><b>${int(p.skus.moved)}</b></div>
+      <div><span>SKUs removed</span><b>${int(p.skus.removed)}</b></div>
+    </div>
+    ${list('New listings', p.listings.new, 'good')}${list('Listings that change', p.listings.changed, 'info')}${list('Listings to archive', p.listings.archived, 'warn')}`;
+  const apply = $('#rg-apply', form);
+  apply.disabled = !p.valid || changes === 0;
+  apply.onclick = async () => {
+    apply.disabled = true;
+    try {
+      const r = await api('/admin/listings/apply', { method: 'POST', body: JSON.stringify({ channel: c }) });
+      dlg.close();
+      after(`Applied: ${r.listings} listings, ${r.created} new SKUs, ${r.archived} archived${market && r.created ? ` · publish to send them to ${ch(c)}` : ''}`);
+    } catch (e) { toast(e.message, 'crit'); apply.disabled = false; }
+  };
 }
 
 // ---- profit ---------------------------------------------------------------------------
@@ -944,20 +1165,18 @@ async function renderSafeguards(el, live) {
       [{ h: 'Kind' }, { h: 'Reference' }, { h: 'Our order' }, { h: 'At stake', r: true }, { h: 'What to do' }, { h: '' }],
       issues.map((i) => [badge(sentence(i.kind), 'warn'), `<code>${esc(i.providerOrderNo ?? i.reference)}</code>`, esc(i.channelOrderNo ?? '–'), rm(i.amountMyr), `<span class="muted">${esc(i.details?.action ?? '')}</span>`, `<button class="btn sm" type="button" data-resolve="${esc(i.id)}">Resolve…</button>`]),
       'No open discrepancies.'), { flush: true, actions: issues.length ? badge(`${issues.length} open`, 'warn') : badge('Reconciled', 'good', true) })}
-    ${card('Prices below break-even', 'Overrides that a provider cost rise turned into a loss show up here', table(
-      [{ h: 'Channel' }, { h: 'Seller SKU' }, { h: 'Listing' }, { h: 'Price', r: true }, { h: 'Break-even', r: true }, { h: 'Est. profit / sale', r: true }],
-      leaks.map((l) => [badge(ch(l.channel)), `<code>${esc(l.sellerSku)}</code>${l.overridden ? ` ${badge('Override', 'info')}` : ''}`, esc(l.listing), rm(l.priceMyr), rm(l.breakEvenPriceMyr), money(l.estimatedProfitMyr)]),
-      'Every active SKU covers its cost after fees.'), { flush: true })}
-    <div class="cols">
-      ${card('Recent alerts', 'Raised by this server instance since it started', table(
-        [{ h: 'Level' }, { h: 'Alert' }, { h: 'Time', r: true }],
-        alerts.slice(0, 20).map((a) => [badge(a.level === 'error' ? 'Error' : 'Warning', a.level === 'error' ? 'crit' : 'warn', true), `<b>${esc(a.code)}</b><div class="muted">${esc(a.message)}</div>`, `<span class="muted">${esc(new Date(a.at).toLocaleTimeString('en-MY'))}</span>`]),
-        'No alerts.'), { flush: true })}
-      ${card('Job problems', 'Background jobs that keep failing or have given up', table(
-        [{ h: 'Job' }, { h: 'Status' }, { h: 'Last error' }],
-        problems.slice(0, 20).map((j) => [`<code>${esc(j.type)}</code>`, `${badge(sentence(j.status), j.status === 'DEAD' ? 'crit' : 'warn')} <span class="muted">${j.attempts} attempts</span>`, `<span class="muted">${esc((j.lastError ?? '').slice(0, 140))}</span>`]),
-        'Queue healthy.'), { flush: true })}
-    </div>`;
+    ${card('Prices below break-even', 'Every sale of these SKUs loses money after channel fees, typically an admin price that a provider cost rise overtook', table(
+      [{ h: 'Channel' }, { h: 'Seller SKU' }, { h: 'Listing' }, { h: 'Price', r: true }, { h: 'Break-even', r: true }, { h: 'Est. profit / sale', r: true }, { h: '' }],
+      leaks.map((l, i) => [badge(ch(l.channel)), `<code>${esc(l.sellerSku)}</code>${l.overridden ? ` ${badge('Admin price', 'info')}` : ''}`, esc(l.listing), rm(l.priceMyr), rm(l.breakEvenPriceMyr), money(l.estimatedProfitMyr), `<button class="btn sm" type="button" data-fix="${i}">Fix price…</button>`]),
+      'Every active SKU covers its cost after fees.'), { flush: true, actions: leaks.length ? badge(`${leaks.length} losing`, 'crit') : badge('All profitable', 'good', true) })}
+    ${card('Job problems', 'Background jobs that gave up (dead) or keep failing. Retry a dead job once its cause is fixed', table(
+      [{ h: 'Job' }, { h: 'Status' }, { h: 'Last error' }, { h: 'Since', r: true }, { h: '' }],
+      problems.slice(0, 20).map((j) => [`<code>${esc(j.type)}</code>`, `${badge(j.status === 'DEAD' ? 'Dead' : 'Retrying', j.status === 'DEAD' ? 'crit' : 'warn', true)}<div class="muted" style="margin-top:4px;white-space:nowrap">${j.attempts} attempt${j.attempts === 1 ? '' : 's'}</div>`, `<span class="muted">${esc((j.lastError ?? '').replace(/^\w+Error: /, '').slice(0, 180))}</span>`, `<span class="muted">${esc(when(j.updatedAt))}</span>`, j.status === 'DEAD' ? `<button class="btn sm" type="button" data-retry="${esc(j.id)}">${ic('refresh')}Retry</button>` : '']),
+      'Queue healthy.'), { flush: true, actions: problems.length ? badge(`${problems.length} need${problems.length === 1 ? 's' : ''} attention`, 'crit') : badge('Healthy', 'good', true) })}
+    ${card('Recent alerts', 'What the system raised for the operations team, from the API, the workers and scripts. Newest first', table(
+      [{ h: 'Level' }, { h: 'Alert' }, { h: 'Raised', r: true }],
+      alerts.slice(0, 30).map((a) => [badge(a.level === 'error' ? 'Error' : 'Warning', a.level === 'error' ? 'crit' : 'warn', true), `<b>${esc(sentence(a.code))}</b><div class="muted">${esc(a.message)}</div>`, `<span class="muted">${esc(when(a.at))}</span>`]),
+      'No alerts.'), { flush: true, actions: alerts.length ? badge(`${alerts.length} on file`, 'info') : '' })}`;
 
   const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { toast(e.message, 'crit'); } finally { btn.disabled = false; } };
   const again = () => { renderSafeguards(el, live).catch((e) => toast(e.message, 'crit')); updateNavCount(); };
@@ -978,6 +1197,15 @@ async function renderSafeguards(el, live) {
     if (!reason) return;
     busy(resume, async () => { await api('/admin/provider/resume', { method: 'POST', body: JSON.stringify({ reason }) }); toast('Purchasing resumed', 'good'); again(); });
   };
+  $$('[data-fix]', el).forEach((b) => (b.onclick = () => {
+    const l = leaks[Number(b.dataset.fix)];
+    openSku({ ...l, sku: l.sellerSku, label: l.listing, listing: '', onSale: true });
+  }));
+  $$('[data-retry]', el).forEach((b) => (b.onclick = () => busy(b, async () => {
+    await api(`/admin/jobs/${b.dataset.retry}/retry`, { method: 'POST' });
+    toast('Job queued again; it runs within seconds', 'good');
+    setTimeout(again, 2500);
+  })));
   $$('[data-resolve]', el).forEach((b) => (b.onclick = async () => {
     const note = await ask({ title: 'Resolve discrepancy', text: 'Record what was done about it. The note is kept in the audit log.', label: 'Resolution note', confirm: 'Mark resolved' });
     if (!note) return;
