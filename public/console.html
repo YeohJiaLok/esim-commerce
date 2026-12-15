@@ -77,8 +77,6 @@
   .nav a[aria-current="page"] { background: var(--side-active); color: #fff; }
   :root[data-theme="dark"] .nav a[aria-current="page"] { color: var(--text-primary); }
   .nav a[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--side-accent); }
-  .nav .ext { margin-left: auto; opacity: .5; }
-  .nav .ext svg.i { width: 13px; height: 13px; }
   .nav-count { margin-left: auto; min-width: 20px; padding: 0 6px; height: 18px; border-radius: 9px; background: #d64545; color: #fff; font-size: 11px; font-weight: 650; display: inline-grid; place-items: center; }
   .side-foot { border-top: 1px solid rgba(255,255,255,.07); padding: 12px 18px 16px; font-size: 12px; color: var(--side-muted); display: grid; gap: 4px; }
   .side-foot b { color: var(--side-text); font-weight: 600; }
@@ -303,7 +301,7 @@
   @media (max-width: 1000px) {
     .app { grid-template-columns: 64px minmax(0, 1fr); }
     .brand { justify-content: center; padding: 16px 0; }
-    .brand > div:last-child, .nav .nl, .nav .ext, .nav-group, .side-foot, .nav-count { display: none; }
+    .brand > div:last-child, .nav .nl, .nav-group, .side-foot, .nav-count { display: none; }
     .nav a { justify-content: center; }
     .page { padding: 20px 16px 40px; }
     .cols { grid-template-columns: 1fr; }
@@ -331,9 +329,6 @@
       <a href="#refunds" data-route="refunds"><span data-icon="refund"></span><span class="nl">Refunds</span></a>
       <div class="nav-group">Risk &amp; operations</div>
       <a href="#safeguards" data-route="safeguards"><span data-icon="shield"></span><span class="nl">Safeguards</span><span class="nav-count" id="nav-count" hidden></span></a>
-      <div class="nav-group">Developer</div>
-      <a href="/docs" target="_blank" rel="noopener"><span data-icon="doc"></span><span class="nl">API reference</span><span class="ext" data-icon="external"></span></a>
-      <a href="/metrics" target="_blank" rel="noopener"><span data-icon="activity"></span><span class="nl">Prometheus metrics</span><span class="ext" data-icon="external"></span></a>
     </nav>
     <div class="side-foot" id="side-foot"></div>
   </aside>
@@ -388,9 +383,6 @@ const ICONS = {
   chart: '<path d="M3 3v18h18"/><path d="M8 17v-5M13 17V7M18 17v-8"/>',
   refund: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
   shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
-  doc: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
-  activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-  external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
@@ -624,7 +616,7 @@ async function renderOverview(el, live) {
     : `<ul class="att"><li><span class="ai good">${ic('check')}</span><div class="at"><b>All clear</b><span>Purchasing active, books reconciled, every SKU covers its cost.</span></div></li></ul>`;
 
   el.innerHTML = `
-    ${head('Overview', 'Sales, profit and operational health across the website, Shopee MY and Lazada MY. Figures cover the last 30 days.', '<a class="btn" href="/docs" target="_blank" rel="noopener">' + ic('doc') + 'API reference</a>')}
+    ${head('Overview', 'Sales, profit and operational health across the website, Shopee MY and Lazada MY. Figures cover the last 30 days.')}
     <div class="kpis">
       ${kpi('Revenue · 30 days', cnt(revenue, 'rm'), `${int(orders)} orders`)}
       ${kpi('Profit · 30 days', cntMoney(profit), revenue ? `${((profit / revenue) * 100).toFixed(1)}% margin` : 'No sales yet', profit < 0 ? 'crit' : '')}
