@@ -382,7 +382,7 @@ It is laid out like a back-office app: a sidebar, a top bar with the connection 
   Switch channel to see the same catalogue as 34 Shopee, 10 Lazada and 10 website listings. The grid is served by `GET /admin/listings/grid`.
 - **Profit:** period and group-by controls, KPI tiles, a revenue → fees → refunds → cost → credits → profit waterfall, profit by channel, destination or day, and the table.
 - **Refunds:** refund rate, buyer refunds against provider credits, leakage, and the list of provider credits still to claim.
-- **Safeguards:** circuit-breaker state and balance, reconciliation issues with "resolve" (audited), SKUs below break-even, recent alerts, dead jobs. The sidebar shows a count of open safeguard items.
+- **Safeguards:** circuit-breaker state and balance, reconciliation issues with "resolve" (audited), SKUs below break-even, recent alerts, dead jobs. The sidebar shows a count of open safeguard items. `npm run demo` leaves two real discrepancies here on purpose (a provider order whose response was lost, and a second eSIM issued for a delivered unit), so the page has something to show and resolve.
 
 Colours come from a palette that was checked with a validator for colour-blind separation. Identity is never conveyed by colour alone: cells carry listing labels, and there are outlines and table views. Light and dark themes are both supported.
 

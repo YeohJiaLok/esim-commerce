@@ -21,6 +21,7 @@ const { LedgerService } = await import('../src/ledger/ledger.service.js');
 const { ReportsService } = await import('../src/reports/reports.service.js');
 const { OrdersQueryService } = await import('../src/orders/orders-query.service.js');
 const { PricingService } = await import('../src/pricing/pricing.service.js');
+const { ReconciliationService } = await import('../src/safeguards/reconciliation.service.js');
 
 const prisma = app.get(PrismaService);
 const jobs = app.get(JobQueue);
@@ -185,7 +186,23 @@ try {
   const waiting = await prisma.job.count({ where: { type: JobType.SYNC_SETTLEMENT, status: { in: ['PENDING', 'RUNNING'] } } });
   say(`settlement polls still waiting: ${waiting}`);
 
-  h('9. Report: profit by channel x destination (all demo runs so far)');
+  // ---------------------------------------------------------------------------
+  h('9. Reconciliation: the provider charged for eSIMs our books do not show');
+  // Two things that happen in real life. Both are left OPEN so the console's Safeguards
+  // page has real discrepancies to show and resolve.
+  const lostNo = provider.addOrphanOrder(`LOST-${run}`);
+  say(`provider order ${lostNo}: a create call went through at the provider, but its response and webhook never reached us`);
+  const [dupUnit] = await unitsOf(webId);
+  const dupNo = provider.addOrphanOrder(dupUnit!.channelOrderNo);
+  say(`provider order ${dupNo}: a second eSIM for ${dupUnit!.channelOrderNo}, which the buyer already has`);
+  const recon = await app.get(ReconciliationService).run({ from: new Date(Date.now() - 3 * 3600_000), to: new Date(Date.now() + 3600_000) });
+  say(`scanned ${recon.providerOrdersScanned} provider orders; new issues: ${JSON.stringify(recon.newIssues)}; open: ${recon.openIssues}`);
+  for (const i of await app.get(ReconciliationService).list('OPEN')) {
+    say(`${i.kind} ${i.reference}: MYR ${i.amountMyr ?? '-'} at stake. ${(i.details as { action?: string }).action ?? ''}`);
+  }
+  say('open the console, Safeguards: both are listed with the money at stake; "Resolve…" records what was done');
+
+  h('10. Report: profit by channel x destination (all demo runs so far)');
   const report = await app.get(ReportsService).profit({ from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 86_400_000), groupBy: ['channel', 'destination'] });
   console.table(report.rows);
   const rr = await app.get(ReportsService).refunds({ from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 86_400_000) });
