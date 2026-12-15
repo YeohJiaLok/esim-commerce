@@ -5,7 +5,7 @@ A TypeScript backend that sells an upstream provider's eSIMs on three channels. 
 ```
 npm run listings                # print the listing grouping for every channel (no database needed)
 npm run setup && npm run demo   # seed, then a narrated walkthrough of every scenario in the brief
-npm test                        # 113 tests: unit, property-based, integration, concurrency (real Postgres)
+npm test                        # 115 tests: unit, property-based, integration, concurrency (real Postgres)
 npm run test:stress             # 1,000 orders x2 on 4 app instances: exactly one eSIM per unit
 ```
 
@@ -482,7 +482,7 @@ npm run test:stress      # 1,000 orders on 4 instances (§10.3)
 npm run typecheck && npm run lint
 ```
 
-**113 tests in 12 files.** Integration tests boot the *real* Nest application against a real PostgreSQL database (`esim_test`), with the provider and marketplaces replaced by in-process fakes. The fakes return the platforms' own payload shapes and record what we send them, so the real adapter mapping code is exercised. The job worker is off in tests; each test runs jobs and delivers provider webhooks explicitly, so every step is visible and deterministic.
+**115 tests in 12 files.** Integration tests boot the *real* Nest application against a real PostgreSQL database (`esim_test`), with the provider and marketplaces replaced by in-process fakes. The fakes return the platforms' own payload shapes and record what we send them, so the real adapter mapping code is exercised. The job worker is off in tests; each test runs jobs and delivers provider webhooks explicitly, so every step is visible and deterministic.
 
 | Area | What is covered |
 |---|---|

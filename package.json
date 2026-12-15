@@ -70,5 +70,9 @@
     "prisma@7.10.1": true,
     "@scarf/scarf": false,
     "fsevents": false
+  },
+  "overrides": {
+    "effect@^3": "^3.22.6",
+    "minimatch@^11": "^11.0.13"
   }
 }
