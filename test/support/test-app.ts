@@ -95,6 +95,13 @@ export class TestApp {
       UPDATE "ProviderAccountState" SET "purchasingPaused" = false, "pausedReason" = NULL, "pausedAt" = NULL, "resumedAt" = NULL,
         "lastBalanceUsd" = NULL, "balanceCheckedAt" = NULL, "lowBalanceAlerted" = false, "lastReconciledAt" = NULL`);
     await this.prisma.$executeRawUnsafe(`UPDATE "Listing" SET "titleOverride" = NULL`);
+    // Hand-built (pinned) listings: give their products back to the engine's plan.
+    const pinned = await this.prisma.listing.findMany({ where: { pinned: true }, select: { channel: true }, distinct: ['channel'] });
+    if (pinned.length) {
+      await this.prisma.listing.updateMany({ where: { pinned: true }, data: { pinned: false, pinnedProducts: [] } });
+      for (const { channel } of pinned) await this.app.get(ListingService).applyPlan(channel, 'test');
+    }
+    await this.prisma.$executeRawUnsafe(`UPDATE "Listing" SET "syncStatus" = 'IN_SYNC', "syncError" = NULL WHERE "externalItemId" IS NOT NULL AND "status" = 'ACTIVE'`);
     await this.alerts.flush();
     await this.prisma.$executeRawUnsafe(`TRUNCATE "OpsAlert"`);
     this.provider.reset();

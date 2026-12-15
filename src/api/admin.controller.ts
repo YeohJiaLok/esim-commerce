@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { ApiDoc } from './openapi.js';
 import { RequireApiKey, ZodPipe } from '../common/http.js';
@@ -94,6 +94,37 @@ export class AdminController {
   @ApiDoc('Grouping grid for the visualiser: every product placed in its listing (or dropped, with the reason), with price, cost and break-even')
   grid(@Query(new ZodPipe(z.object({ channel }))) q: { channel: z.infer<typeof channel> }) {
     return this.listings.grid(q.channel);
+  }
+
+  @Post('listings/draft')
+  @ApiDoc('Dry-run a hand-built listing: the listing it would be, every rule it breaks, and how the engine would regroup the rest of its destination')
+  draft(@Body(new ZodPipe(z.object({ channel, productCodes: z.array(z.string().min(1)).max(500), title: z.string().max(255).nullable().optional(), listingId: z.uuid().optional() }))) b: { channel: z.infer<typeof channel>; productCodes: string[]; title?: string | null; listingId?: string }) {
+    return this.listings.draft(b.channel, b.productCodes, { title: b.title, listingId: b.listingId });
+  }
+
+  /** Build a listing by hand from chosen products. It is pinned; the rest of its destination is regrouped. */
+  @Post('listings')
+  @ApiDoc('Create a listing by hand (pinned); the engine regroups the rest of its destination in the same transaction', { description: '422 with every broken rule (SKU limit, price ratio, mixed destinations, products pinned elsewhere).' })
+  createListing(@Body(new ZodPipe(z.object({ channel, productCodes: z.array(z.string().min(1)).min(1).max(500), title: z.string().trim().min(5).max(255).nullable().optional() }))) b: { channel: z.infer<typeof channel>; productCodes: string[]; title?: string | null }, @Headers('x-actor') actor?: string) {
+    return this.listings.createManual(b.channel, b.productCodes, b.title ?? null, actorOf(actor));
+  }
+
+  @Put('listings/:id/products')
+  @ApiDoc('Change the products of a pinned listing; the engine regroups what it lets go')
+  setListingProducts(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ productCodes: z.array(z.string().min(1)).min(1).max(500) }))) b: { productCodes: string[] }, @Headers('x-actor') actor?: string) {
+    return this.listings.setPinnedProducts(id, b.productCodes, actorOf(actor));
+  }
+
+  @Put('listings/:id/pinned')
+  @ApiDoc('Pin a listing (the engine keeps it exactly as it is) or unpin it (the engine regroups its products)')
+  setListingPinned(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ pinned: z.boolean() }))) b: { pinned: boolean }, @Headers('x-actor') actor?: string) {
+    return this.listings.setPinned(id, b.pinned, actorOf(actor));
+  }
+
+  @Delete('listings/:id')
+  @ApiDoc('Delete a hand-built listing (archived for order history; its products go back to the engine)')
+  deleteListing(@Param('id', ParseUUIDPipe) id: string, @Headers('x-actor') actor?: string) {
+    return this.listings.deleteManual(id, actorOf(actor));
   }
 
   /** Rename a listing; { "title": null } restores the generated title. Pushed to a published marketplace item. */

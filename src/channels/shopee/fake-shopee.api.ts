@@ -18,7 +18,8 @@ export class FakeShopeeApi implements ShopeeApi {
   readonly itemUpdates: { path: string; body: Record<string, unknown> }[] = [];
   /** model_id -> reason: update_price rejects these models (e.g. locked by a running promotion). */
   readonly priceLocks = new Map<number, string>();
-  private nextId = 800_000_000;
+  // Unique across processes (seed, demo, server, tests all publish into one database).
+  private nextId = Date.now() * 1000;
 
   constructor(private readonly config: AppConfig) {}
 
@@ -53,6 +54,9 @@ export class FakeShopeeApi implements ShopeeApi {
         if (ok.length) this.priceUpdates.push({ item_id: b.item_id as number, price_list: ok });
         return { success_list: ok, failure_list: refused.map((m) => ({ model_id: m.model_id, failed_reason: this.priceLocks.get(m.model_id)! })) } as T;
       }
+      case '/api/v2/product/unlist_item':
+        this.itemUpdates.push({ path, body: b });
+        return { failure_list: [] } as T;
       case '/api/v2/product/update_item':
       case '/api/v2/product/update_stock':
         this.itemUpdates.push({ path, body: b });

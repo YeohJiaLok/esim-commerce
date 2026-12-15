@@ -68,6 +68,14 @@ export interface PlannedListing {
   priceRatio: Decimal;
   /** [smallest allowance rank, shortest duration]: orders listings along both axes. */
   sortKey: [number, number];
+  /** Kept as an admin pinned it; the engine did not choose it. */
+  pinned?: boolean;
+}
+
+/** An admin's listing: these products stay together, whatever the engine would do. */
+export interface PinnedGroup {
+  groupKey: string;
+  productCodes: string[];
 }
 
 export interface ListingPlan {

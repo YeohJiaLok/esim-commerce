@@ -213,6 +213,12 @@ export class LazadaAdapter implements MarketplaceAdapter {
     }
   }
 
+  async unlistItem(itemId: string): Promise<void> {
+    await this.api.request('POST', '/product/deactivate', {
+      apiRequestBody: `<?xml version="1.0" encoding="UTF-8"?><Request><Product><ItemId>${xml(itemId)}</ItemId></Product></Request>`,
+    });
+  }
+
   async deliverEsim(orderId: string, esim: EsimForDelivery): Promise<DeliveryResult> {
     // Stub: production sends the QR through Lazada IM (seller chat) for digital goods.
     this.logger.log(`[stub] Lazada IM to buyer of ${orderId}: eSIM ${esim.iccid}`);

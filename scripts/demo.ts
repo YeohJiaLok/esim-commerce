@@ -226,7 +226,23 @@ try {
   say(`provider raised ${original.productCode} from USD ${original.netPrice} to USD ${(Number(original.netPrice) * 1.35).toFixed(2)}: ${costSync.variationsRepriced} rule prices followed; the campaign price did not`);
   for (const b of below) say(`below break-even: ${b.sellerSku} RM ${b.priceMyr} < RM ${b.breakEvenPriceMyr}, loses RM ${(-Number(b.estimatedProfitMyr)).toFixed(2)} per sale`);
 
-  h('10. Catalogue edits: a listing renamed for search, a SKU taken off sale');
+  h('10. Catalogue edits: a hand-built listing, a listing renamed for search, a SKU taken off sale');
+  // The engine trims Hong Kong's long-tail durations from Shopee. Marketing wants them
+  // back as one "long-stay" listing: built by hand, pinned, and published.
+  const longStayTitle = 'Hong Kong & Macau Long-Stay eSIM 1-3GB/Day, 11-14 Days | Instant QR';
+  const existing = await prisma.listing.findFirst({ where: { channel: 'SHOPEE', pinned: true, status: 'ACTIVE', titleOverride: longStayTitle } });
+  if (existing) say(`hand-built listing already there: "${longStayTitle}"`);
+  else {
+    const codes = (await prisma.providerProduct.findMany({
+      where: { status: 'ACTIVE', destinationId: 'HK-MO', productType: 'DAILY_PACK', allowanceMb: { in: [1024, 2048, 3072] }, usagePeriodDays: { in: [11, 13, 14] } },
+      select: { productCode: true },
+    })).map((p) => p.productCode);
+    const draft = await listingsSvc.draft('SHOPEE', codes, { title: longStayTitle });
+    say(`dry run: ${draft.listing!.skus} SKUs, price ratio ${draft.listing!.priceRatio}x (limit 7x), valid=${draft.valid}; Hong Kong day passes go from ${draft.group!.listingsBefore} to ${draft.group!.listingsAfter} listings`);
+    const made = await listingsSvc.createManual('SHOPEE', codes, longStayTitle, 'marketing.daniel');
+    const pub = await listingsSvc.publish('SHOPEE');
+    say(`created and pinned "${made.title}"; published to Shopee: ${pub.published}`);
+  }
   const vn = await variation('SHOPEE', 'ES-VN-D-2GB-5D');
   const renamed = await listingsSvc.rename(vn.listingId, 'Vietnam eSIM 1-3GB/Day, 4-10 Days | Instant QR Code | Viettel 4G/5G', 'marketing.daniel');
   const off = await variation('SHOPEE', 'ES-TH-D-UNL-9D');

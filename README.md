@@ -5,7 +5,7 @@ A TypeScript backend that sells an upstream provider's eSIMs on three channels. 
 ```
 npm run listings                # print the listing grouping for every channel (no database needed)
 npm run setup && npm run demo   # seed, then a narrated walkthrough of every scenario in the brief
-npm test                        # 121 tests: unit, property-based, integration, concurrency (real Postgres)
+npm test                        # 132 tests: unit, property-based, integration, concurrency (real Postgres)
 npm run test:stress             # 1,000 orders x2 on 4 app instances: exactly one eSIM per unit
 ```
 
@@ -188,8 +188,17 @@ The engine owns the *structure* (which products share a listing, and the tiers).
 | Rename a listing | `PATCH /admin/listings/:id {title}` | Kept in `titleOverride`, so regrouping keeps it; pushed to a published item (Shopee `update_item`, Lazada `UpdateProduct`); `null` restores the generated title |
 | Stop / resume selling a SKU | `PUT /admin/variations/:id/on-sale {onSale, reason}` | The SKU keeps its slot, so the marketplace item keeps its tiers; marketplaces get stock 0 (Shopee `update_stock`, Lazada quantity 0); website checkout refuses it; audited with the reason |
 | Regroup | `GET /admin/listings/preview` then `POST /admin/listings/apply` · `/publish` | Preview the change, apply it, publish new listings |
+| Build a listing by hand | `POST /admin/listings/draft` (dry run) then `POST /admin/listings {channel, productCodes, title?}` | Checked against the same channel policy as the engine (SKU count, 7× price ratio, tiers, title length), plus: at least 2 SKUs, one destination × type, no product already in another pinned listing. The listing is **pinned**: the engine leaves its products alone and regroups only the rest, in the same transaction. Products the engine had dropped (e.g. HK long-stay day passes) can be listed this way |
+| Change a pinned listing's SKUs | `PUT /admin/listings/:id/products {productCodes}` | Same checks; the rest of the bucket is regrouped around it |
+| Pin / unpin an engine listing | `PUT /admin/listings/:id/pinned {pinned}` | Pin freezes its current SKUs so later regroups keep it as it is; unpin hands them back to the engine |
+| Delete a hand-built listing | `DELETE /admin/listings/:id` | Archived (orders keep their reference) and its SKUs go back to the engine. Engine listings can't be deleted, only pinned or unpinned (409) |
 
-All of this is in the console (§10.1): click a SKU in the grid, the pencil on a listing, or **Regroup…**.
+Two consequences for items already live on a marketplace are handled, not left to the admin:
+
+- a listing a regroup **replaces** is archived and unlisted from the marketplace by an `UNLIST_LISTING` job (Shopee `unlist_item`, Lazada `DeactivateProduct`), so buyers can't order a SKU we no longer sell through it;
+- a listing that keeps its key but whose **SKUs change** is flagged "update on marketplace" (`publishedSkus` records what the marketplace has). The flag clears itself if a later regroup restores the published SKUs.
+
+All of this is in the console (§10.1): click a SKU in the grid, the pencil on a listing, **New listing**, or **Regroup…**.
 
 ## 4. Database structure
 
@@ -216,7 +225,7 @@ erDiagram
 |---|---|---|
 | Catalogue | `Destination`, `ProviderProduct` | A mirror of the provider, normalised: `allowanceKind` (DAILY_CAPPED / DAILY_UNLIMITED / TOTAL) + `allowanceMb` replace the provider's mix of `dataLimited`/`dataTotal`/`highSpeed`. `raw` keeps the untouched payload. Products are never deleted, only `DISCONTINUED`, because orders reference them. |
 | Pricing | `PricingRule` | Append-only rules (markup + USD→MYR), global or per channel; the latest wins. History for free. |
-| Listings | `Listing`, `ListingVariation`, `PriceChange` | A listing *belongs to one channel*, because grouping differs per channel. A variation maps to exactly one provider product. `@@unique([channel, providerProductId])` guarantees an incoming order line resolves to one product. `priceOverrideMyr` (admin) and `priceMyr` (effective, materialised) are separate, so "is this overridden?" and "what's the price range?" are simple reads. `pushedPriceMyr` + `priceSyncStatus` track what the marketplace actually has. Admin edits that regrouping must not undo live in their own columns: `Listing.titleOverride`, `ListingVariation.delistedAt`. |
+| Listings | `Listing`, `ListingVariation`, `PriceChange` | A listing *belongs to one channel*, because grouping differs per channel. A variation maps to exactly one provider product. `@@unique([channel, providerProductId])` guarantees an incoming order line resolves to one product. `priceOverrideMyr` (admin) and `priceMyr` (effective, materialised) are separate, so "is this overridden?" and "what's the price range?" are simple reads. `pushedPriceMyr` + `priceSyncStatus` track what the marketplace actually has. Admin edits that regrouping must not undo live in their own columns: `Listing.titleOverride`, `ListingVariation.delistedAt`, and for listings built or frozen by hand `Listing.pinned` + `pinnedProducts` (+ `createdBy`). `Listing.publishedSkus` is what the marketplace item was created with, so a changed listing can be flagged. |
 | Orders | `Order`, `OrderItem`, `EsimUnit`, `PurchaseAttempt`, `EsimDelivery` | **`EsimUnit` is the centre of the model: one row per physical eSIM.** Quantity 3 means 3 units, each with its own provider order, ICCID, QR code, delivery, refund and cost. `OrderItem` snapshots product, price and cost so later catalogue changes never rewrite history. `PurchaseAttempt` is one provider create *intent* with its idempotency key (see §6). |
 | Refunds | `Refund`, `RefundLine` | A refund case per channel event; a line per refunded eSIM, holding **both** `buyerRefundMyr` and `providerCreditUsd` (+ status, ticket, who recorded it). |
 | Money | `LedgerEntry` | Append-only, signed, per order, with `kind`, `source` and a unique `sourceRef`. Profit = `SUM(amountMyr)`. See §8. |
@@ -392,8 +401,9 @@ It is laid out like a back-office app: a sidebar, a top bar with the connection 
   - hovering a cell shows its SKU, price, provider cost, break-even and estimated profit per sale;
   - a table view has the same data;
   - **editing**: click a SKU to set or clear its price (estimated profit and break-even update as you type; a price below break-even needs an explicit, audited confirmation) or to take it off sale; rename a listing with the pencil; **Regroup…** previews what the engine would change, then applies and publishes it. Cells mark admin prices, failed marketplace pushes and SKUs off sale.
+  - **building a listing by hand**: **New listing** turns the grid into a selection surface. Drag a rectangle across cells (or click / Space to toggle one); cells in another pinned listing are locked. Live meters show SKUs against the channel limit, the price ratio against 7×, the tiers and the price range, turning amber near a limit and red over it. The server's dry run answers within a fraction of a second with either "Ready" or the exact rule broken ("The highest price is 7.31× the lowest; the limit is 7×. Drop the cheapest or the dearest SKUs."), and the grid recolours to show how the engine would regroup the rest of the bucket. A confirm dialog shows the impact and can publish straight away; the new listing flashes into place. Pinned listings carry a pin, with **Edit SKUs**, **Unpin** and **Delete** actions; engine listings get **Pin**. Escape cancels.
 
-  Switch channel to see the same catalogue as 34 Shopee, 10 Lazada and 10 website listings. The grid is served by `GET /admin/listings/grid`.
+  Switch channel to see the same catalogue as 34 Shopee, 10 Lazada and 10 website listings (35 Shopee after `npm run demo`, which adds one hand-built listing). The grid is served by `GET /admin/listings/grid`.
 - **Profit:** period and group-by controls, KPI tiles, a revenue → fees → refunds → cost → credits → profit waterfall, profit by channel, destination or day, and the table.
 - **Refunds:** refund rate, buyer refunds against provider credits, leakage, and the list of provider credits still to claim.
 - **Safeguards:** circuit-breaker state and balance; reconciliation issues with "resolve" (audited); SKUs below break-even with "fix price"; dead jobs with "retry"; and the alert history. The sidebar shows a count of open safeguard items. `npm run demo` leaves a normal trading day's problems here on purpose, so the page has real things to show and fix:
@@ -401,6 +411,8 @@ It is laid out like a back-office app: a sidebar, a top bar with the connection 
   - a campaign price on Shopee that a 35% provider cost rise turned into a loss;
   - a Shopee price push refused because the model is in a Flash Sale (a dead job: retry it, the sale has ended in the server's fake Shopee);
   - the alerts those raised, plus a low balance and a 4010 pause that resumed after a top-up.
+
+  It also leaves catalogue edits to look at in **Listing grouping**: a renamed Vietnam listing, a Thailand SKU off sale, and a hand-built, pinned Shopee listing, "Hong Kong & Macau Long-Stay eSIM 1-3GB/Day, 11-14 Days". Those 9 long-stay day passes are products the engine drops as long-tail, listed on purpose by a person.
 
 Colours come from a palette that was checked with a validator for colour-blind separation. Identity is never conveyed by colour alone: cells carry listing labels, and there are outlines and table views. Light and dark themes are both supported.
 
@@ -467,6 +479,8 @@ All admin routes need `x-api-key: $ADMIN_API_KEY`; `x-actor: <name>` is written 
 | `GET /admin/listings/preview?channel=` | What applying the plan would change |
 | `POST /admin/listings/apply` · `/admin/listings/publish` | Write the plan · create marketplace listings |
 | `PATCH /admin/listings/:id` · `PUT /admin/variations/:id/on-sale` | Rename a listing · stop/resume selling a SKU |
+| `POST /admin/listings/draft` · `POST /admin/listings` | Dry-run a hand-built listing (rule check + regroup of the rest) · create it (pinned) |
+| `PUT /admin/listings/:id/products` · `PUT /admin/listings/:id/pinned` · `DELETE /admin/listings/:id` | Change a pinned listing's SKUs · pin/unpin · delete a hand-built listing |
 | `GET /admin/listings?channel=&destination=` | Listings with prices and sync status |
 | `GET/POST /admin/pricing/rules` · `PUT /admin/variations/:id/price` | Pricing rules · per-variation override |
 | `GET /admin/orders?channel&status&needsAttention&cursor` · `GET /admin/orders/:id` | Orders (cursor pagination) · full detail incl. attempts and refunds |
@@ -503,11 +517,11 @@ npm run test:stress      # 1,000 orders on 4 instances (§10.3)
 npm run typecheck && npm run lint
 ```
 
-**121 tests in 13 files.** Integration tests boot the *real* Nest application against a real PostgreSQL database (`esim_test`), with the provider and marketplaces replaced by in-process fakes. The fakes return the platforms' own payload shapes and record what we send them, so the real adapter mapping code is exercised. The job worker is off in tests; each test runs jobs and delivers provider webhooks explicitly, so every step is visible and deterministic.
+**132 tests in 14 files.** Integration tests boot the *real* Nest application against a real PostgreSQL database (`esim_test`), with the provider and marketplaces replaced by in-process fakes. The fakes return the platforms' own payload shapes and record what we send them, so the real adapter mapping code is exercised. The job worker is off in tests; each test runs jobs and delivers provider webhooks explicitly, so every step is visible and deterministic.
 
 | Area | What is covered |
 |---|---|
-| Grouping (unit) | Every channel's plan satisfies its limits; every product listed once or dropped with a reason; no mixing of destinations/types; determinism; the brief's RM 17.28 example; 34 Shopee / 10 Lazada listings; HK trimming only on marketplaces; dominated product dropped; the DP finds the minimum on synthetic grids (incl. sparse ones); SKUs unique and marketplace-safe |
+| Grouping (unit) | Every channel's plan satisfies its limits; every product listed once or dropped with a reason; no mixing of destinations/types; determinism; the brief's RM 17.28 example; 34 Shopee / 10 Lazada listings; HK trimming only on marketplaces; dominated product dropped; the DP finds the minimum on synthetic grids (incl. sparse ones); SKUs unique and marketplace-safe; pinned listings are kept as built while the engine groups only the rest; a hand-built selection is checked against every channel rule with a readable reason |
 | Money & pricing (unit) | Half-up rounding without float error; override precedence; exact allocation (no lost sen, negatives, zero weights) |
 | Signatures (unit) | Provider §7.5 worked example, nesting, both array modes, tamper detection; Shopee and Lazada API + push signatures |
 | Mapping (unit) | Shopee `tier_variation`/`tier_index`; Lazada unit grouping, `1,234.50` amounts, fee classification; order status derivation; refund usage classification and pro-rata suggestion |
@@ -517,6 +531,7 @@ npm run typecheck && npm run lint
 | Pricing & reports (integration) | Re-applying the plan is a no-op; override pushed to Shopee in one call; 7× violation refused with the allowed range while Lazada accepts it; clearing an override; channel rule reprices only that channel and queues one push per listing; profit report equals the ledger; refund report; every job type has a handler |
 | Safeguards (integration) | 4010 pauses all purchasing after one provider call, waiting purchases keep their attempts, and a top-up resumes and delivers everything; low-balance warning fires once and re-arms; manual resume audited; break-even refusal, acknowledged loss, leak report; a loss-making Shopee markup refused with nothing written; reconciliation finds each of 5 planted discrepancies once with the money at stake, finds nothing on clean data, resolves with audit |
 | Console editing (integration) | A Shopee price refused during a Flash Sale becomes one dead job (no pointless retries) with a `JOB_DEAD` alert, and an admin retry pushes it once the sale ends; alerts are read from the database; a cost rise that strands an admin price is listed below break-even and alerted; a renamed listing keeps its title across regrouping and reaches Shopee; a SKU taken off sale gets stock 0 on Shopee and is refused by website checkout until resumed; the preview of an unchanged catalogue is empty |
+| Manual listings (integration) | Dry run writes nothing; create pins the listing, regroups the rest, re-applying is a no-op and publishing works, with every product still listed once; a 60-SKU, 79× selection is refused with both rules named and nothing written; a product in another pinned listing is refused; edit SKUs then delete returns them to the engine; an engine listing can be pinned and unpinned but not deleted (409); a live item replaced by a regroup is unlisted on Shopee; a reshaped live item is flagged and the flag clears when its SKUs return |
 | Operations (integration) | Every registered route appears in the OpenAPI document; request schemas come from the validators; docs served without a CDN and without path traversal; grid places all 570 products exactly once; console served with CSP; metrics in Prometheus format |
 | Properties (unit, fast-check) | See §10.3 |
 | Concurrency (stress) | See §10.3 |
@@ -546,7 +561,7 @@ npm run typecheck && npm run lint
 - **Catalogue sync on a schedule**, with a regrouping diff that pushes structural listing changes to the marketplaces.
 - **Alert routing:** send `OpsAlerts` to Slack/PagerDuty, and add Prometheus alert rules on queue lag, dead jobs and `esim_provider_purchasing_paused`.
 - **More console write actions:** refund decisions and recording provider credits (prices, listing titles, on-sale state, regrouping, job retries and reconciliation are already there). Plus per-user login instead of a shared API key.
-- **Regrouping a published listing's tiers on the marketplace:** today a regroup changes our listings and publishes new ones; reshaping an item that is already live on Shopee/Lazada (`init_tier_variation` / `update_tier_variation`) is the next step.
+- **Reshaping a live item's tiers on the marketplace:** a replaced item is unlisted automatically and a reshaped one is flagged "update on marketplace"; pushing the new tiers to it (`update_tier_variation` / Lazada `UpdateProduct` SKUs) instead of flagging it is the next step.
 - **Response schemas in the OpenAPI document**, and contract tests against the Shopee/Lazada sandboxes.
 
 ---

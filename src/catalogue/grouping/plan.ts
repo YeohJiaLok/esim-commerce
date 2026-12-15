@@ -7,6 +7,7 @@ import { partitionGrid, type GridItem } from './partition.js';
 import type {
   ChannelPolicy,
   ListingPlan,
+  PinnedGroup,
   PlannedListing,
   PlannedVariation,
   PricedProduct,
@@ -20,12 +21,27 @@ import type {
  *   3. partition each bucket into rectangles that satisfy the channel's limits
  *   4. turn each rectangle into a listing with tiers, title, SKUs and prices
  *
- * Pure and deterministic: the same catalogue, prices and policy always produce the
- * same plan, with the same groupKeys, so applying it is an idempotent upsert.
+ * Pinned groups (listings an admin built or froze) are taken out first: their
+ * products become exactly those listings, even ones curation would drop, and the
+ * engine partitions only what is left. Curation still looks at the whole catalogue,
+ * so pinning a product never changes which of the others count as dominated.
+ *
+ * Pure and deterministic: the same catalogue, prices, pins and policy always produce
+ * the same plan, with the same groupKeys, so applying it is an idempotent upsert.
  */
-export function buildListingPlan(products: PricedProduct[], policy: ChannelPolicy): ListingPlan {
-  const { kept, dropped } = curate(products, policy.curation);
+export function buildListingPlan(products: PricedProduct[], policy: ChannelPolicy, pinned: PinnedGroup[] = []): ListingPlan {
+  const curated = curate(products, policy.curation);
   const skus = assignSellerSkus(products);
+  const byCode = new Map(products.map((p) => [p.productCode, p]));
+  const taken = new Set<string>();
+  const pinnedListings: PlannedListing[] = [];
+  for (const g of pinned) {
+    const members = g.productCodes.filter((c) => !taken.has(c)).map((c) => byCode.get(c)).filter((p): p is PricedProduct => p !== undefined);
+    members.forEach((p) => taken.add(p.productCode));
+    if (members.length) pinnedListings.push({ ...buildListing(members, policy, skus), groupKey: g.groupKey, pinned: true });
+  }
+  const kept = curated.kept.filter((p) => !taken.has(p.productCode));
+  const dropped = curated.dropped.filter((d) => !taken.has(d.productCode));
 
   const buckets = new Map<string, PricedProduct[]>();
   for (const p of kept) {
@@ -35,7 +51,7 @@ export function buildListingPlan(products: PricedProduct[], policy: ChannelPolic
     buckets.set(key, list);
   }
 
-  const listings: PlannedListing[] = [];
+  const listings: PlannedListing[] = [...pinnedListings];
   for (const bucket of [...buckets.values()]) {
     const allowanceAxis = [...new Set(bucket.map(allowanceRank))].sort((a, b) => a - b);
     const dayAxis = [...new Set(bucket.map((p) => p.usagePeriodDays))].sort((a, b) => a - b);
@@ -52,7 +68,7 @@ export function buildListingPlan(products: PricedProduct[], policy: ChannelPolic
       maxPriceRatio: policy.maxPriceRatio,
     });
     for (const block of blocks) {
-      listings.push(toListing(block.map((b) => b.product), policy, skus));
+      listings.push(buildListing(block.map((b) => b.product), policy, skus));
     }
   }
 
@@ -85,6 +101,42 @@ export function validateListing(
   return v;
 }
 
+/**
+ * Rules for a listing an admin builds by hand, in words an admin can act on. On top of
+ * the channel's limits: one destination and type, no product twice, and no product
+ * another pinned listing already holds.
+ */
+export function checkManualListing(
+  products: PricedProduct[],
+  policy: ChannelPolicy,
+  opts: { title?: string | null; pinnedElsewhere?: Map<string, string>; minSkus?: number } = {},
+): { listing: PlannedListing | null; problems: { rule: string; message: string }[] } {
+  const problems: { rule: string; message: string }[] = [];
+  const minSkus = opts.minSkus ?? 1;
+  if (products.length < minSkus) problems.push({ rule: 'minSkus', message: `Pick at least ${minSkus} SKU${minSkus > 1 ? 's' : ''}.` });
+  if (new Set(products.map((p) => p.productCode)).size !== products.length) problems.push({ rule: 'duplicate', message: 'A product is picked twice.' });
+  const groups = new Set(products.map((p) => `${p.destinationId}|${p.productType}`));
+  if (groups.size > 1) problems.push({ rule: 'oneGroup', message: 'A listing holds one destination and one plan type (day pass or data plan).' });
+  for (const p of products) {
+    const holder = opts.pinnedElsewhere?.get(p.productCode);
+    if (holder) problems.push({ rule: 'pinnedElsewhere', message: `${allowanceLabel(p)} ${daysLabel(p.usagePeriodDays)} is already in the pinned listing “${holder}”.` });
+  }
+  if (products.length === 0 || groups.size > 1) return { listing: null, problems };
+
+  const listing = buildListing(products, policy, assignSellerSkus(products));
+  const title = opts.title?.trim() || listing.title;
+  for (const v of validateListing({ ...listing, title }, policy)) {
+    const message =
+      v.rule === 'maxSkusPerListing' ? `${listing.variations.length} SKUs: ${policy.channel === 'SHOPEE' ? 'Shopee' : policy.channel === 'LAZADA' ? 'Lazada' : 'this channel'} allows at most ${policy.maxSkusPerListing} per listing.`
+      : v.rule === 'maxPriceRatio' ? `The highest price is ${listing.priceRatio.toFixed(2)}× the lowest; the limit is ${policy.maxPriceRatio!.toString()}×. Drop the cheapest or the dearest SKUs.`
+      : v.rule === 'maxTitleLength' ? `The title has ${title.length} characters; the limit is ${policy.maxTitleLength}.`
+      : v.rule === 'maxTiers' ? `This channel allows ${policy.maxTiers} variation tier(s).`
+      : v.detail;
+    problems.push({ rule: v.rule, message });
+  }
+  return { listing, problems };
+}
+
 export function validatePlan(plan: ListingPlan, policy: ChannelPolicy, allProductCodes: string[]): Violation[] {
   const violations = plan.listings.flatMap((l) => validateListing(l, policy));
   // Every product is either listed exactly once or dropped with a reason.
@@ -114,7 +166,11 @@ function allowanceFamily(p: PricedProduct): string {
 
 const TYPE_LABEL: Record<ProductType, string> = { DAILY_PACK: 'Day Pass', DATA_PACK: 'Data Plan' };
 
-function toListing(products: PricedProduct[], policy: ChannelPolicy, skus: Map<string, string>): PlannedListing {
+/**
+ * Turn a set of products (one destination and type) into a listing: tiers, title,
+ * seller SKUs, prices. Used for engine rectangles and for listings an admin builds.
+ */
+export function buildListing(products: PricedProduct[], policy: ChannelPolicy, skus: Map<string, string>): PlannedListing {
   const first = products[0]!;
   const byAllowance = [...new Map(products.map((p) => [allowanceRank(p), p])).values()].sort(
     (a, b) => allowanceRank(a) - allowanceRank(b),

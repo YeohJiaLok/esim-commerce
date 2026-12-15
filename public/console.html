@@ -274,6 +274,58 @@
   .diff-list li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--border); font-size: 12.5px; }
   .diff-list li:first-child { border-top: 0; }
   .legend .act { width: 1%; white-space: nowrap; }
+  .ra { display: flex; gap: 2px; justify-content: flex-end; opacity: .55; transition: opacity .15s ease; }
+  .legend tr:hover .ra, .ra:focus-within { opacity: 1; }
+  .badge.accent { background: var(--accent-soft); color: var(--accent-text); }
+  .pin-ic svg.i { width: 13px; height: 13px; margin: 0 5px -2px 0; color: var(--accent-text); }
+  .pin-t { display: inline-flex; align-items: center; gap: 2px; color: var(--accent-text); }
+  .pin-t svg.i { width: 11px; height: 11px; }
+  .btn.danger { background: var(--critical); border-color: var(--critical); color: #fff; }
+  .dlg-ic.danger { background: var(--crit-soft); color: var(--crit-text); }
+  .c { transition: background-color .35s ease, color .35s ease, opacity .2s ease, transform .18s cubic-bezier(.2,.7,.2,1), box-shadow .25s ease; }
+  .c.pinned::before { content: ''; position: absolute; left: 2px; bottom: 2px; border-left: 7px solid var(--edge); border-top: 7px solid transparent; opacity: .85; }
+  .keys .k.pinned::before { content: ''; position: absolute; left: 1px; bottom: 1px; border-left: 6px solid var(--edge); border-top: 6px solid transparent; }
+  .g.composing { touch-action: none; user-select: none; -webkit-user-select: none; }
+  .g.composing .c.pick { cursor: crosshair; }
+  .g.composing .c.pick:hover { outline: 2px solid var(--accent); }
+  .g.dragging .c.pick:hover { outline: none; }
+  .c.sel { background-color: var(--accent) !important; background-image: none !important; color: var(--on-accent) !important; transform: scale(.88); box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 3.5px var(--accent) !important; font-size: 13px; z-index: 1; }
+  .c.wait { background-color: var(--surface-3); }
+  .c.locked { opacity: .3; cursor: not-allowed; filter: grayscale(.6); }
+  .c.flash, .animate .c.flash:not(.none) { animation: flash 1.1s cubic-bezier(.2,.7,.2,1) 2; animation-delay: calc(var(--d) * 25ms); z-index: 1; }
+  @keyframes flash { 0% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 80%, transparent); } 35% { transform: scale(1.12); } 100% { transform: scale(1); box-shadow: 0 0 0 12px transparent; } }
+  .flash-row td { animation: rowflash 2.4s ease; }
+  @keyframes rowflash { 0%, 30% { background: var(--accent-soft); } 100% { background: transparent; } }
+  .compose { border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: linear-gradient(180deg, var(--accent-soft), transparent 70%); border-radius: 10px; padding: 14px; margin-bottom: 14px; animation: drop .28s cubic-bezier(.2,.7,.2,1); }
+  @keyframes drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  .cp-head { display: flex; gap: 12px; align-items: flex-start; }
+  .cp-ic { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; }
+  .cp-t { flex: 1; display: grid; gap: 3px; } .cp-t span { color: var(--text-secondary); font-size: 12.5px; }
+  .cp-actions { display: flex; gap: 6px; flex: none; }
+  .cms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0 10px; }
+  .cm { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .cm > span { display: block; font-size: 11px; color: var(--text-secondary); font-weight: 550; }
+  .cm b { display: block; font-size: 17px; margin-top: 2px; font-variant-numeric: tabular-nums; } .cm b small { font-size: 12px; color: var(--text-tertiary); font-weight: 500; }
+  .cm > small { color: var(--text-tertiary); font-size: 11px; }
+  .cm .t { height: 5px; background: var(--surface-3); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .cm .f { height: 100%; width: 0; background: var(--good); border-radius: 3px; transition: width .3s cubic-bezier(.2,.7,.2,1), background-color .2s ease; }
+  .cm.near .f { background: var(--warning); } .cm.over .f { background: var(--critical); } .cm.over b .v { color: var(--crit-text); }
+  .cp-msg { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: var(--surface-1); border: 1px solid var(--border); font-size: 13px; color: var(--text-secondary); min-height: 42px; }
+  .cp-msg > div { display: grid; gap: 2px; } .cp-msg b { color: var(--text-primary); }
+  .cp-msg ul { margin: 4px 0 0; padding-left: 18px; }
+  .cp-msg.good { border-color: color-mix(in srgb, var(--good) 40%, transparent); background: var(--good-soft); } .cp-msg.good svg.i { color: var(--good-text); }
+  .cp-msg.bad { border-color: color-mix(in srgb, var(--critical) 40%, transparent); background: var(--crit-soft); color: var(--crit-text); } .cp-msg.bad b { color: var(--text-primary); }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin .7s linear infinite; margin-top: 2px; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .after-empty { display: flex; gap: 10px; align-items: center; padding: 18px; color: var(--text-tertiary); font-size: 13px; }
+  .sw.new { background: var(--accent); color: var(--on-accent); font-size: 9.5px; letter-spacing: .03em; }
+  .draft-row td { background: var(--accent-soft); }
+  .impact { display: grid; gap: 8px; margin-top: 14px; }
+  .imp { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+  .imp > div { display: grid; gap: 2px; } .imp span { color: var(--text-secondary); }
+  .imp-ic { width: 28px; height: 28px; border-radius: 7px; background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center; flex: none; }
+  .imp.check { cursor: pointer; background: var(--surface-2); } .imp.check input { margin: 4px 6px 0 4px; }
+  @media (max-width: 1100px) { .cms { grid-template-columns: repeat(2, 1fr); } .cp-head { flex-wrap: wrap; } }
   .field-err { color: var(--crit-text); font-size: 12px; margin-top: 6px; min-height: 1em; }
   .toasts { position: fixed; right: 20px; bottom: 20px; display: grid; gap: 8px; z-index: 60; }
   .toast { display: flex; align-items: center; gap: 10px; min-width: 280px; max-width: 420px; padding: 12px 14px; border-radius: 10px; background: var(--surface-1); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: tin .18s ease-out; }
@@ -431,6 +483,11 @@ const ICONS = {
   pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
   play: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  pin: '<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 14v7"/>',
+  unpin: '<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 14v7M3 3l18 18"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6"/><path d="m6 7 1 13h10l1-13M9 7V4h6v3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  select: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
@@ -611,7 +668,10 @@ async function render({ soft = false } = {}) {
     }
   }
 }
-addEventListener('hashchange', () => render());
+addEventListener('hashchange', () => { L.compose = null; render(); });
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && L.compose && !document.querySelector('dialog[open]')) { L.compose = null; render({ soft: true }); }
+});
 $('#refresh').onclick = () => { cache.clear(); render({ soft: true }); updateNavCount(); toast('Data refreshed', 'good'); };
 let resizeTimer;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => render({ soft: true }), 250); });
@@ -723,7 +783,7 @@ async function renderListings(el, live) {
     </div>
     <div class="rules">${ic('info')}<div><b>${esc(ch(L.channel))} rules.</b> Every listing has ${limits[0]}, ${limits[1]}, and ${limits[2]}. The solver covers each destination’s grid with as few rectangles as those rules allow; a product that fits no rectangle is dropped, with the reason shown. Rule price: provider cost × USD→MYR ${esc(data.pricing.usdToMyr)} × markup ${esc(data.pricing.markup)}; ${esc(ch(L.channel))} keeps ${esc(data.pricing.channelFeePct)}% in fees.</div></div>
     <div class="kpis">
-      ${kpi('Listings', cnt(data.totals.listings, 'int'), `${int(data.totals.products)} provider products`)}
+      ${kpi('Listings', cnt(data.totals.listings, 'int'), (() => { const pins = data.buckets.flatMap((b) => b.listings).filter((l) => l.pinned).length; return `${int(data.totals.products)} provider products${pins ? ` · ${pins} pinned` : ''}`; })())}
       ${kpi('SKUs listed', cnt(data.totals.skus, 'int'), `Largest listing ${biggest}${p.maxSkusPerListing ? ` of ${p.maxSkusPerListing} allowed` : ' (no limit)'}`)}
       ${kpi('Dropped', cnt(data.totals.dropped, 'int'), 'Each with a reason (hatched cells)', data.totals.dropped ? 'warn' : '')}
       ${(() => { const cells = data.buckets.flatMap((b) => b.cells.filter((c) => c.listing)); const off = cells.filter((c) => c.onSale === false).length, adm = cells.filter((c) => c.overridden).length, fail = cells.filter((c) => c.priceSync === 'FAILED').length;
@@ -746,7 +806,7 @@ async function renderListings(el, live) {
         const dropped = b.cells.filter((c) => !c.listing).length;
         return `<button type="button" role="option" class="gi" data-b="${esc(bucketKey(b))}" data-name="${esc(b.destinationName.toLowerCase())}" aria-selected="${bucketKey(b) === L.bucket}">
           <span class="gn">${esc(b.destinationName)} <span class="muted">· ${TYPE[b.productType]}</span></span>
-          <span class="gm">${b.listings.length} listing${b.listings.length > 1 ? 's' : ''} · ${b.cells.length - dropped} SKUs${dropped ? ` · <span class="warn-t">${dropped} dropped</span>` : ''}</span></button>`;
+          <span class="gm">${b.listings.length} listing${b.listings.length > 1 ? 's' : ''} · ${b.cells.length - dropped} SKUs${dropped ? ` · <span class="warn-t">${dropped} dropped</span>` : ''}${b.listings.some((l) => l.pinned) ? ` · <span class="pin-t">${ic('pin')}${b.listings.filter((l) => l.pinned).length} pinned</span>` : ''}</span></button>`;
       }).join('')}<div class="gnone" hidden>No destination matches.</div></div>
     </section>
     <div id="gdetail"></div>
@@ -757,9 +817,10 @@ async function renderListings(el, live) {
     $$('.gi', body).forEach((b) => { b.hidden = Boolean(q) && !b.dataset.name.includes(q); if (!b.hidden) shown++; });
     $('.gnone', body).hidden = shown > 0;
   };
-  const show = () => { el.classList.add('animate'); renderBucket($('#gdetail', body), buckets.find((x) => bucketKey(x) === L.bucket), maxRatio); };
+  const show = () => { el.classList.add('animate'); renderBucket($('#gdetail', body), buckets.find((x) => bucketKey(x) === L.bucket), maxRatio, p, () => { el.classList.remove('animate'); show(); }); };
   $('#gq', body).oninput = (e) => { L.q = e.target.value; filter(); };
   $$('.gi', body).forEach((btn) => (btn.onclick = () => {
+    if (L.compose && L.compose.bucket !== btn.dataset.b) L.compose = null;
     L.bucket = btn.dataset.b;
     $$('.gi', body).forEach((x) => x.setAttribute('aria-selected', String(x === btn)));
     show();
@@ -768,85 +829,373 @@ async function renderListings(el, live) {
   show();
 }
 
-function renderBucket(host, b, maxRatio) {
+function renderBucket(host, b, maxRatio, policy, rerender) {
   if (!b) { host.innerHTML = blank('grid', 'No products', 'This channel has nothing to list.'); return; }
+  const C = L.compose && L.compose.bucket === bucketKey(b) && L.compose.channel === L.channel ? L.compose : null;
+  let drag = null;
   const prices = b.cells.filter((c) => c.listing).map((c) => Number(c.priceMyr));
   const lo = Math.log(Math.min(...prices)), hi = Math.log(Math.max(...prices));
   const step = (p) => Math.round(((Math.log(p) - lo) / (hi - lo || 1)) * (RAMP.length - 1));
   const at = new Map(b.cells.map((c) => [`${c.row}:${c.col}`, c]));
-  const owner = (r, ci) => { const c = at.get(`${r}:${b.cols[ci]}`); return c ? (c.listing ?? 'x') : null; };
   const cellsById = [];
-  const cells = b.rows.map((rowLabel, r) => `<div class="rl">${esc(rowLabel)}</div>` + b.cols.map((col, ci) => {
+  const grid = b.rows.map((rowLabel, r) => `<div class="rl">${esc(rowLabel)}</div>` + b.cols.map((col, ci) => {
     const c = at.get(`${r}:${col}`);
     if (!c) return `<div class="c none" title="Not offered by the provider"></div>`;
     const id = cellsById.push(c) - 1;
-    if (!c.listing) return `<div class="c dropped" data-tip="${id}" data-l="x" style="--d:${r + ci}" aria-label="${esc(c.label)}: dropped">×</div>`;
-    // Listing rectangles: a 2px ink edge wherever the neighbour belongs to another listing.
-    const me = c.listing, edges = [], editable = Boolean(c.variationId);
-    if (owner(r - 1, ci) !== me) edges.push('inset 0 2px 0 var(--edge)');
-    if (owner(r + 1, ci) !== me) edges.push('inset 0 -2px 0 var(--edge)');
-    if (owner(r, ci - 1) !== me) edges.push('inset 2px 0 0 var(--edge)');
-    if (owner(r, ci + 1) !== me) edges.push('inset -2px 0 0 var(--edge)');
-    let bg, fg;
-    if (L.colour === 'listing') { bg = `var(--series-${slotOf(me)})`; fg = slotOf(me) === 4 ? 'var(--on-fill-yellow)' : 'var(--on-fill)'; }
-    else { const s = step(Number(c.priceMyr)); bg = RAMP[s]; fg = s >= 7 ? '#ffffff' : '#191919'; }
-    const flag = c.priceSync === 'FAILED' ? '<span class="flag fail"></span>' : c.overridden ? '<span class="flag"></span>' : '';
-    const state = [c.overridden && 'admin price', c.onSale === false && 'off sale', c.priceSync === 'FAILED' && 'price push failed'].filter(Boolean).join(', ');
-    return `<div class="c${editable ? ' edit' : ''}${c.onSale === false ? ' off' : ''}" data-tip="${id}" data-l="${me}"${editable ? ` role="button" tabindex="0" data-edit="${id}"` : ''} style="--d:${r + ci};background-color:${bg};color:${fg};box-shadow:${edges.join(',') || 'none'}" aria-label="${esc(c.label)}: listing ${me}${state ? `, ${state}` : ''}">${L.colour === 'listing' ? `L${me}` : ''}${flag}</div>`;
+    return `<div class="c" data-tip="${id}" data-i="${id}" data-r="${r}" data-ci="${ci}" style="--d:${r + ci}"></div>`;
   }).join('')).join('');
   const dropped = b.cells.filter((c) => !c.listing);
   const skus = b.cells.length - dropped.length;
   const reasons = [...new Set(dropped.map((c) => c.dropped.replace(/^.*?: /, '')))];
   const market = L.channel !== 'WEBSITE';
-  const legend = `<table class="tbl legend"><thead><tr><th></th><th>Listing title</th><th class="r">SKUs</th><th class="r">Price range</th><th class="r">${maxRatio ? `Price ratio · limit ${maxRatio}×` : 'Price ratio'}</th><th class="act"></th></tr></thead><tbody>${b.listings.map((l) => {
-    const r = Number(l.priceRatio);
-    const meter = maxRatio
-      ? `<span class="meter" title="Highest price ÷ lowest price, against the ${maxRatio}× limit"><span class="t"><span class="f" style="width:${Math.min(100, (r / maxRatio) * 100)}%"></span></span><span class="num">${r.toFixed(2)}×</span></span>`
-      : `<span class="num">${r.toFixed(2)}×</span>`;
-    const tags = [l.renamed ? badge('Renamed', 'info') : '', market && l.id && !l.published ? badge('Not published', 'warn') : '', !l.id ? badge('Not saved yet', 'warn') : ''].join(' ');
-    return `<tr data-l="${l.n}"><td>${swatch(l.n)}</td><td>${esc(l.title)} ${tags}</td><td class="r">${l.skus}</td><td class="r">${rm(l.minPriceMyr)} – ${rm(l.maxPriceMyr).replace('RM ', '')}</td><td class="r">${meter}</td><td class="act">${l.id ? `<button class="btn ghost icon-btn sm" type="button" data-rename="${l.n}" title="Rename listing" aria-label="Rename ${esc(l.title)}">${ic('edit')}</button>` : ''}</td></tr>`;
-  }).join('')}</tbody></table>`;
+  const pinnedOf = (c) => (c.listing ? b.listings[c.listing - 1] : null);
+  const lockedFor = (c) => { const l = pinnedOf(c); return Boolean(C && l?.pinned && l.id !== C.listingId); };
 
-  host.innerHTML = card(`${b.destinationName} · ${TYPE[b.productType]}`, `Rows: ${b.productType === 'DAILY_PACK' ? 'data per day' : 'total data'} · columns: validity in days`,
-    `<div class="hint">${ic('info')}Hover a cell or a listing to highlight it. Click a SKU to change its price or take it off sale.</div>
-     <div class="keys"><span><span class="k"><span class="flag"></span></span>Admin price</span><span><span class="k"><span class="flag fail"></span></span>Price push failed</span><span><span class="k off"></span>Off sale</span><span><span class="k" style="background:repeating-linear-gradient(45deg, var(--hatch) 0 1.5px, transparent 1.5px 6px)"></span>Dropped</span></div>
-     <div class="grid-wrap"><div class="g" style="grid-template-columns: auto repeat(${b.cols.length}, 34px)"><div></div>${b.cols.map((d) => `<div class="h">${d}d</div>`).join('')}${cells}</div></div>
-     ${L.colour === 'price' ? `<div class="ramp">${rm(Math.exp(lo))}<div class="bar" style="background:linear-gradient(90deg, ${RAMP.join(',')})"></div>${rm(Math.exp(hi))} <span>(log scale, this group)</span></div>` : ''}
-     <div class="legend-tbl">${legend}</div>
-     ${dropped.length ? `<details class="drop"><summary>${dropped.length} dropped product${dropped.length > 1 ? 's' : ''} and why</summary><ul>${reasons.map((reason) => `<li>${esc(reason)}: ${dropped.filter((c) => c.dropped.endsWith(reason)).map((c) => esc(c.label)).join(', ')}</li>`).join('')}</ul></details>` : ''}`,
-    { actions: `<div class="badges">${badge(`${b.listings.length} listing${b.listings.length > 1 ? 's' : ''}`, 'info')}${badge(`${skus} SKUs`)}${dropped.length ? badge(`${dropped.length} dropped`, 'warn') : ''}</div>` });
+  // ---- painting: one function for the saved grouping and for the live "after" preview
+  const codeOf = (i) => cellsById[i].productCode;
+  const fresh = () => C && C.draft && C.draftKey === [...C.sel].sort().join('|');
+  const ownerOf = (c) => {
+    if (!C) return c.listing ?? 'x';
+    if (C.sel.has(c.productCode)) return 'new';
+    if (!C.draft?.group) return c.listing ?? 'x';
+    const n = C.draft.group.cells[c.productCode];
+    const draftN = C.draft.group.listings.find((l) => l.draft)?.n;
+    if (n === draftN) return 'wait'; // de-selected since the last preview
+    return n ?? 'x';
+  };
+  const afterListing = (n) => (C?.draft?.group ? C.draft.group.listings[n - 1] : b.listings[n - 1]);
+  function paint() {
+    const own = new Map(cellsById.map((c) => [`${c.row}:${c.col}`, ownerOf(c)]));
+    const ownAt = (r, ci) => (ci < 0 || ci >= b.cols.length ? null : own.get(`${r}:${b.cols[ci]}`) ?? null);
+    $$('.c[data-i]', host).forEach((el) => {
+      const c = cellsById[Number(el.dataset.i)], r = c.row, ci = b.cols.indexOf(c.col), me = ownAt(r, ci);
+      const cls = ['c'];
+      let bg = '', fg = '', text = '', shadow = 'none';
+      if (me === 'x') { cls.push('dropped'); text = '×'; }
+      else if (me === 'new') { cls.push('sel'); text = '✓'; }
+      else if (me === 'wait') { cls.push('wait'); }
+      else {
+        const edges = [];
+        if (ownAt(r - 1, ci) !== me) edges.push('inset 0 2px 0 var(--edge)');
+        if (ownAt(r + 1, ci) !== me) edges.push('inset 0 -2px 0 var(--edge)');
+        if (ownAt(r, ci - 1) !== me) edges.push('inset 2px 0 0 var(--edge)');
+        if (ownAt(r, ci + 1) !== me) edges.push('inset -2px 0 0 var(--edge)');
+        shadow = edges.join(',') || 'none';
+        if (L.colour === 'listing' || C) { bg = `var(--series-${slotOf(me)})`; fg = slotOf(me) === 4 ? 'var(--on-fill-yellow)' : 'var(--on-fill)'; text = `L${me}`; }
+        else { const s = step(Number(c.priceMyr)); bg = RAMP[s]; fg = s >= 7 ? '#ffffff' : '#191919'; }
+        if (afterListing(me)?.pinned) cls.push('pinned');
+      }
+      if (C) cls.push(lockedFor(c) ? 'locked' : 'pick');
+      else {
+        if (c.variationId && c.listing) cls.push('edit');
+        if (c.onSale === false) cls.push('off');
+      }
+      if (!C && L.flash && pinnedOf(c)?.id === L.flash) cls.push('flash');
+      el.className = cls.join(' ');
+      el.style.backgroundColor = bg;
+      el.style.color = fg;
+      el.style.boxShadow = shadow;
+      el.dataset.l = String(me);
+      const flag = C || !c.listing ? '' : c.priceSync === 'FAILED' ? '<span class="flag fail"></span>' : c.overridden ? '<span class="flag"></span>' : '';
+      el.innerHTML = esc(text) + flag;
+      const state = me === 'new' ? 'selected' : me === 'x' ? 'dropped' : me === 'wait' ? 'updating' : `listing ${me}`;
+      el.setAttribute('aria-label', `${c.label}: ${state}${lockedFor(c) ? ', locked' : ''}`);
+      if (C && !lockedFor(c)) { el.setAttribute('role', 'checkbox'); el.setAttribute('aria-checked', String(me === 'new')); el.tabIndex = 0; }
+      else if (!C && c.variationId && c.listing) { el.setAttribute('role', 'button'); el.removeAttribute('aria-checked'); el.tabIndex = 0; }
+      else { el.removeAttribute('role'); el.removeAttribute('aria-checked'); el.removeAttribute('tabindex'); }
+    });
+  }
+
+  // ---- the legend: saved listings with their actions, or the preview while composing
+  const ratioMeter = (r) => maxRatio
+    ? `<span class="meter" title="Highest price ÷ lowest price, against the ${maxRatio}× limit"><span class="t"><span class="f${r > maxRatio ? ' over' : ''}" style="width:${Math.min(100, (r / maxRatio) * 100)}%"></span></span><span class="num">${r.toFixed(2)}×</span></span>`
+    : `<span class="num">${r.toFixed(2)}×</span>`;
+  const act = (name, icon, label, n) => `<button class="btn ghost icon-btn sm" type="button" data-act="${name}" data-n="${n}" title="${esc(label)}" aria-label="${esc(label)}">${ic(icon)}</button>`;
+  const savedLegend = () => `<table class="tbl legend"><thead><tr><th></th><th>Listing title</th><th class="r">SKUs</th><th class="r">Price range</th><th class="r">${maxRatio ? `Price ratio · limit ${maxRatio}×` : 'Price ratio'}</th><th class="act"></th></tr></thead><tbody>${b.listings.map((l) => {
+    const tags = [
+      l.manual ? badge('Built by hand', 'accent') : l.pinned ? badge('Pinned', 'accent') : '',
+      l.renamed && !l.manual ? badge('Renamed', 'info') : '',
+      market && l.id && !l.published ? badge('Not published', 'warn') : '',
+      market && l.syncError ? `<span title="${esc(l.syncError)}">${badge('Update on marketplace', 'crit', true)}</span>` : '',
+      !l.id ? badge('Not saved yet', 'warn') : '',
+    ].join(' ');
+    const actions = !l.id ? '' : [
+      act('rename', 'edit', 'Rename listing', l.n),
+      l.pinned ? act('skus', 'select', 'Edit SKUs', l.n) : act('pin', 'pin', 'Pin: keep this listing exactly as it is', l.n),
+      l.manual ? act('delete', 'trash', 'Delete listing', l.n) : l.pinned ? act('unpin', 'unpin', 'Unpin: let the engine regroup it', l.n) : '',
+    ].join('');
+    return `<tr data-l="${l.n}"${L.flash && l.id === L.flash ? ' class="flash-row"' : ''}><td>${swatch(l.n)}</td><td>${l.pinned ? `<span class="pin-ic" title="Pinned">${ic('pin')}</span>` : ''}${esc(l.title)} ${tags}</td><td class="r">${l.skus}</td><td class="r">${rm(l.minPriceMyr)} – ${rm(l.maxPriceMyr).replace('RM ', '')}</td><td class="r">${ratioMeter(Number(l.priceRatio))}</td><td class="act"><div class="ra">${actions}</div></td></tr>`;
+  }).join('')}</tbody></table>`;
+  const previewLegend = () => {
+    const g = C.draft?.group;
+    if (!g) return `<div class="after-empty">${ic('layers')}<span>Pick SKUs to see how the engine regroups the rest of ${esc(b.destinationName)} · ${TYPE[b.productType]}.</span></div>`;
+    return `<table class="tbl legend"><thead><tr><th></th><th>After saving</th><th class="r">SKUs</th><th class="r">${maxRatio ? `Price ratio · limit ${maxRatio}×` : 'Price ratio'}</th></tr></thead><tbody>${g.listings.map((l) =>
+      `<tr data-l="${l.draft ? 'new' : l.n}"${l.draft ? ' class="draft-row"' : ''}><td>${l.draft ? '<span class="sw new">NEW</span>' : swatch(l.n)}</td><td>${l.pinned && !l.draft ? `<span class="pin-ic">${ic('pin')}</span>` : ''}${esc(l.title)} ${l.draft ? badge(C.listingId ? 'Edited' : 'New · pinned', 'accent') : l.pinned ? badge('Pinned', 'accent') : badge('Engine')}</td><td class="r">${l.skus}</td><td class="r">${ratioMeter(Number(l.priceRatio))}</td></tr>`).join('')}</tbody></table>`;
+  };
+
+  // ---- compose panel
+  const maxSkus = policy.maxSkusPerListing;
+  const composePanel = () => `<div class="compose" id="cp">
+      <div class="cp-head"><span class="cp-ic">${ic(C.listingId ? 'select' : 'plus')}</span>
+        <div class="cp-t"><b>${C.listingId ? 'Edit the SKUs of this pinned listing' : 'Build a listing by hand'}</b><span>Drag across the grid to pick a block of SKUs. Click a cell to add or remove it; drag from a picked cell to remove. Locked cells belong to another pinned listing.</span></div>
+        <div class="cp-actions"><button class="btn ghost sm" type="button" id="cp-clear">Clear</button><button class="btn sm" type="button" id="cp-cancel">Cancel</button><button class="btn primary sm" type="button" id="cp-go" disabled>${C.listingId ? 'Save SKUs…' : 'Create listing…'}</button></div></div>
+      <div class="cms">
+        <div class="cm" id="cm-n"><span>SKUs</span><b><span class="v">0</span>${maxSkus ? `<small> / ${maxSkus}</small>` : ''}</b><div class="t"><div class="f"></div></div></div>
+        <div class="cm" id="cm-r"><span>Price ratio</span><b><span class="v">–</span>${maxRatio ? `<small> / ${maxRatio}×</small>` : ''}</b><div class="t"><div class="f"></div></div></div>
+        <div class="cm"><span>Variation tiers</span><b id="cm-t">–</b><small id="cm-t2">Data × Days</small></div>
+        <div class="cm"><span>Price range</span><b id="cm-p">–</b><small>${esc(ch(L.channel))} prices</small></div>
+      </div>
+      <div class="cp-msg" id="cp-msg" aria-live="polite"></div>
+    </div>`;
+  function meters() {
+    const sel = b.cells.filter((c) => C.sel.has(c.productCode));
+    const n = sel.length, ps = sel.map((c) => Number(c.priceMyr));
+    const ratio = n ? Math.max(...ps) / Math.min(...ps) : 0;
+    const setM = (id, value, limit, text) => {
+      const el = $(id, host), pct = limit ? Math.min(100, (value / limit) * 100) : n ? 100 : 0;
+      el.querySelector('.v').textContent = text;
+      el.querySelector('.f').style.width = `${pct}%`;
+      el.classList.toggle('over', Boolean(limit && value > limit));
+      el.classList.toggle('near', Boolean(limit && value <= limit && value / limit > 0.85));
+    };
+    setM('#cm-n', n, maxSkus, String(n));
+    setM('#cm-r', ratio, maxRatio, n ? `${ratio.toFixed(2)}×` : '–');
+    const rows = new Set(sel.map((c) => c.row)).size, cols = new Set(sel.map((c) => c.col)).size;
+    $('#cm-t', host).textContent = n ? (rows === 1 ? `${cols} day option${cols > 1 ? 's' : ''}` : `${rows} × ${cols}`) : '–';
+    $('#cm-t2', host).textContent = n && rows === 1 ? 'Days (one allowance: in the title)' : 'Data × Days';
+    $('#cm-p', host).textContent = n ? `${rm(Math.min(...ps))} – ${rm(Math.max(...ps)).replace('RM ', '')}` : '–';
+  }
+  function message() {
+    const box = $('#cp-msg', host), go = $('#cp-go', host);
+    const d = C.draft, ok = fresh() && d.valid;
+    go.disabled = !ok || (C.listingId && C.sel.size === 0);
+    if (!C.sel.size) { box.className = 'cp-msg'; box.innerHTML = `${ic('info')}<span>Nothing picked yet. Start by dragging across a block of cells.</span>`; return; }
+    if (!fresh()) { box.className = 'cp-msg busy'; box.innerHTML = '<span class="spin"></span><span>Checking the rules and regrouping the rest…</span>'; return; }
+    if (!d.valid) { box.className = 'cp-msg bad'; box.innerHTML = `${ic('alert')}<div><b>Can’t save this yet</b><ul>${d.problems.map((p) => `<li>${esc(p.message)}</li>`).join('')}</ul></div>`; return; }
+    const g = d.group, rest = g.listings.filter((l) => !l.draft).reduce((a, l) => a + l.skus, 0);
+    box.className = 'cp-msg good';
+    box.innerHTML = `${ic('check')}<div><b>Ready: “${esc(d.listing.title)}”</b><span>The engine regroups the other ${rest} SKU${rest === 1 ? '' : 's'} of ${esc(b.destinationName)} · ${TYPE[b.productType]} into ${g.listingsAfter - 1} listing${g.listingsAfter - 1 === 1 ? '' : 's'} (${g.listingsBefore - (C.listingId ? 1 : 0)} before)${d.listing.includesDropped ? `. Includes ${d.listing.includesDropped} product${d.listing.includesDropped > 1 ? 's' : ''} the engine had dropped` : ''}.</span></div>`;
+  }
+  let timer;
+  function changed() {
+    paint();
+    meters();
+    message();
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const seq = ++C.seq, key = [...C.sel].sort().join('|');
+      if (!C.sel.size) { C.draft = null; C.draftKey = ''; paint(); message(); host.querySelector('.legend-tbl').innerHTML = previewLegend(); return; }
+      try {
+        const d = await api('/admin/listings/draft', { method: 'POST', body: JSON.stringify({ channel: L.channel, productCodes: [...C.sel], listingId: C.listingId || undefined }) });
+        if (seq !== C.seq || L.compose !== C) return;
+        C.draft = d; C.draftKey = key;
+        paint(); message();
+        host.querySelector('.legend-tbl').innerHTML = previewLegend();
+      } catch (e) { toast(e.message, 'crit'); }
+    }, 220);
+  }
+
+  const groupName = `${b.destinationName} · ${TYPE[b.productType]}`;
+  const editing = C?.listingId ? b.listings.find((l) => l.id === C.listingId) : null;
+  host.innerHTML = card(C ? (editing ? `Edit SKUs · ${editing.title}` : `New listing · ${groupName}`) : groupName,
+    `Rows: ${b.productType === 'DAILY_PACK' ? 'data per day' : 'total data'} · columns: validity in days`,
+    `${C ? composePanel() : `<div class="hint">${ic('info')}Hover a cell or a listing to highlight it. Click a SKU to change its price or take it off sale.</div>
+     <div class="keys"><span><span class="k"><span class="flag"></span></span>Admin price</span><span><span class="k"><span class="flag fail"></span></span>Price push failed</span><span><span class="k off"></span>Off sale</span><span><span class="k pinned"></span>Pinned listing</span><span><span class="k" style="background:repeating-linear-gradient(45deg, var(--hatch) 0 1.5px, transparent 1.5px 6px)"></span>Dropped</span></div>`}
+     <div class="grid-wrap"><div class="g${C ? ' composing' : ''}" style="grid-template-columns: auto repeat(${b.cols.length}, 34px)"><div></div>${b.cols.map((d) => `<div class="h">${d}d</div>`).join('')}${grid}</div></div>
+     ${!C && L.colour === 'price' ? `<div class="ramp">${rm(Math.exp(lo))}<div class="bar" style="background:linear-gradient(90deg, ${RAMP.join(',')})"></div>${rm(Math.exp(hi))} <span>(log scale, this group)</span></div>` : ''}
+     <div class="legend-tbl">${C ? previewLegend() : savedLegend()}</div>
+     ${!C && dropped.length ? `<details class="drop"><summary>${dropped.length} dropped product${dropped.length > 1 ? 's' : ''} and why</summary><ul>${reasons.map((reason) => `<li>${esc(reason)}: ${dropped.filter((c) => c.dropped.endsWith(reason)).map((c) => esc(c.label)).join(', ')}</li>`).join('')}</ul></details>` : ''}`,
+    { actions: C ? `<div class="badges">${badge('Compose mode', 'accent', true)}</div>`
+      : `<div class="badges">${badge(`${b.listings.length} listing${b.listings.length > 1 ? 's' : ''}`, 'info')}${badge(`${skus} SKUs`)}${dropped.length ? badge(`${dropped.length} dropped`, 'warn') : ''}<button class="btn primary sm" type="button" id="compose">${ic('plus')}New listing</button></div>` });
+  paint();
 
   // Linked highlighting: hovering a cell or a legend row spotlights that listing everywhere.
-  const items = $$('[data-l]', host);
-  const hl = (n) => items.forEach((x) => { x.classList.toggle('dim', n !== null && x.dataset.l !== n); x.classList.toggle('hl', n !== null && x.dataset.l === n); });
-  host.onmouseover = (e) => { const t = e.target.closest('[data-l]'); hl(t ? t.dataset.l : null); };
-  host.onmouseleave = () => hl(null);
-  const edit = (i) => {
-    const c = cellsById[Number(i)], l = b.listings[c.listing - 1];
-    tip.style.display = 'none';
-    openSku({ ...c, channel: L.channel, label: `${b.destinationName} · ${c.label}`, listing: l?.title });
+  host.onmouseover = (e) => {
+    if (drag) return;
+    const t = e.target.closest('[data-l]'), n = t ? t.dataset.l : null;
+    $$('[data-l]', host).forEach((x) => { x.classList.toggle('dim', n !== null && x.dataset.l !== n); x.classList.toggle('hl', n !== null && x.dataset.l === n); });
   };
-  host.onclick = (e) => {
-    const t = e.target.closest('[data-edit]');
-    if (t) return edit(t.dataset.edit);
-    const r = e.target.closest('[data-rename]');
-    if (r) renameListing(b.listings[Number(r.dataset.rename) - 1]);
-  };
-  host.onkeydown = (e) => { const t = e.target.closest('[data-edit]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); edit(t.dataset.edit); } };
+  host.onmouseleave = () => $$('[data-l]', host).forEach((x) => x.classList.remove('dim', 'hl'));
   bindTips($('.g', host), (i) => {
     const c = cellsById[Number(i)];
-    const l = c.listing ? b.listings[c.listing - 1] : null;
-    return `<b>${esc(b.destinationName)} · ${esc(c.label)}</b>
-      <div class="muted">${l ? `L${l.n} · ${esc(l.title)}` : `Dropped: ${esc(c.dropped)}`}</div>
+    const l = pinnedOf(c);
+    const where = C
+      ? (lockedFor(c) ? `<div class="warn-t">Locked: in the pinned listing “${esc(l.title)}”</div>` : `<div class="muted">${C.sel.has(c.productCode) ? 'Picked · click to remove' : 'Click or drag to pick'}${c.listing ? '' : ' · the engine dropped it'}</div>`)
+      : `<div class="muted">${l ? `L${l.n} · ${esc(l.title)}` : `Dropped: ${esc(c.dropped)}`}</div>`;
+    return `<b>${esc(b.destinationName)} · ${esc(c.label)}</b>${where}
       ${kv([
         ['Seller SKU', esc(c.sku ?? '–')],
         ['Price', rm(c.priceMyr) + (c.overridden ? ' (admin)' : '')],
         ['Provider cost', `${rm(c.costMyr)} (USD ${esc(c.costUsd)})`],
         ['Break-even', rm(c.breakEvenPriceMyr)],
         ['Est. profit / sale', rm(c.estimatedProfitMyr)],
-        ...(c.listing ? [['Status', [c.onSale === false ? 'Off sale' : 'On sale', c.priceSync === 'FAILED' ? 'push failed' : c.priceSync === 'PENDING' ? 'push queued' : ''].filter(Boolean).join(' · ')]] : []),
-      ])}${c.variationId && c.listing ? '<div class="muted" style="margin-top:6px">Click to edit</div>' : ''}`;
+        ...(!C && c.listing ? [['Status', [c.onSale === false ? 'Off sale' : 'On sale', c.priceSync === 'FAILED' ? 'push failed' : c.priceSync === 'PENDING' ? 'push queued' : ''].filter(Boolean).join(' · ')]] : []),
+      ])}${!C && c.variationId && c.listing ? '<div class="muted" style="margin-top:6px">Click to edit</div>' : ''}`;
   });
+
+  if (L.flash) {
+    const row = $('.flash-row', host);
+    if (row) setTimeout(() => row.scrollIntoView({ block: 'nearest', behavior: REDUCED.matches ? 'auto' : 'smooth' }), 150);
+    setTimeout(() => { L.flash = null; }, 2600);
+  }
+
+  if (!C) {
+    const edit = (c) => { tip.style.display = 'none'; openSku({ ...c, channel: L.channel, label: `${b.destinationName} · ${c.label}`, listing: pinnedOf(c)?.title }); };
+    host.onclick = (e) => {
+      const cell = e.target.closest('.c.edit');
+      if (cell) return edit(cellsById[Number(cell.dataset.i)]);
+      if (e.target.closest('#compose')) return startCompose(b, null, rerender);
+      const a = e.target.closest('[data-act]');
+      if (a) listingAction(a.dataset.act, b.listings[Number(a.dataset.n) - 1], b, rerender);
+    };
+    host.onkeydown = (e) => { const t = e.target.closest('.c.edit'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); edit(cellsById[Number(t.dataset.i)]); } };
+    return;
+  }
+
+  // ---- compose interactions: drag a rectangle to add (or, from a picked cell, to remove)
+  const g = $('.g', host);
+  const rect = (el) => {
+    const r1 = Number(el.dataset.r), c1 = Number(el.dataset.ci);
+    const sel = new Set(drag.base);
+    $$('.c[data-i]', g).forEach((x) => {
+      const r = Number(x.dataset.r), ci = Number(x.dataset.ci), c = cellsById[Number(x.dataset.i)];
+      if (lockedFor(c) || r < Math.min(drag.r0, r1) || r > Math.max(drag.r0, r1) || ci < Math.min(drag.c0, c1) || ci > Math.max(drag.c0, c1)) return;
+      if (drag.remove) sel.delete(c.productCode); else sel.add(c.productCode);
+    });
+    C.sel = sel;
+    paint(); meters(); message();
+  };
+  g.onpointerdown = (e) => {
+    const el = e.target.closest('.c[data-i]');
+    if (!el || el.classList.contains('locked') || e.button !== 0) return;
+    e.preventDefault();
+    tip.style.display = 'none';
+    drag = { r0: Number(el.dataset.r), c0: Number(el.dataset.ci), base: new Set(C.sel), remove: C.sel.has(codeOf(Number(el.dataset.i))), last: el };
+    g.setPointerCapture(e.pointerId);
+    g.classList.add('dragging');
+    rect(el);
+  };
+  g.onpointermove = (e) => {
+    if (!drag) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.c[data-i]');
+    if (el && el !== drag.last && g.contains(el)) { drag.last = el; rect(el); }
+  };
+  const end = () => { if (!drag) return; drag = null; g.classList.remove('dragging'); changed(); };
+  g.onpointerup = end;
+  g.onpointercancel = end;
+  g.onkeydown = (e) => {
+    const el = e.target.closest('.c.pick');
+    if (!el || (e.key !== ' ' && e.key !== 'Enter')) return;
+    e.preventDefault();
+    const code = codeOf(Number(el.dataset.i));
+    if (C.sel.has(code)) C.sel.delete(code); else C.sel.add(code);
+    changed();
+  };
+  $('#cp-clear', host).onclick = () => { C.sel = new Set(); changed(); };
+  $('#cp-cancel', host).onclick = () => { L.compose = null; rerender(); };
+  $('#cp-go', host).onclick = () => confirmCompose(b, rerender);
+  host.onclick = null;
+  meters();
+  message();
+  if (C.sel.size && !fresh()) changed();
+}
+
+function startCompose(b, listing, rerender) {
+  L.compose = {
+    channel: L.channel, bucket: bucketKey(b), listingId: listing?.id ?? null, seq: 0, draft: null, draftKey: '',
+    sel: new Set(listing ? b.cells.filter((c) => c.listing === listing.n).map((c) => c.productCode) : []),
+  };
+  rerender();
+  setTimeout(() => $('#cp')?.scrollIntoView({ block: 'nearest', behavior: REDUCED.matches ? 'auto' : 'smooth' }), 50);
+}
+
+function confirmCompose(b, rerender) {
+  const C = L.compose, d = C.draft, dlg = $('#edlg'), form = $('#ed-f'), market = L.channel !== 'WEBSITE';
+  const editing = Boolean(C.listingId);
+  const limit = L.channel === 'SHOPEE' ? 120 : 255;
+  const g = d.group, rest = g.listings.filter((l) => !l.draft);
+  form.onsubmit = null;
+  form.innerHTML = `
+    <div class="dlg-h"><span class="dlg-ic">${ic(editing ? 'select' : 'plus')}</span><div><h2 id="ed-t">${editing ? 'Save the new SKUs' : `New ${esc(ch(L.channel))} listing`}</h2><p>${esc(b.destinationName)} · ${TYPE[b.productType]}</p></div></div>
+    <div class="dlg-b">
+      <div class="ed-stats">
+        <div><span>SKUs</span><b>${d.listing.skus}</b></div>
+        <div><span>Tiers</span><b>${d.listing.tiers.map((t) => t.options.length).join(' × ')}</b></div>
+        <div><span>Price range</span><b>${rm(d.listing.minPriceMyr).replace('RM ', '')}–${rm(d.listing.maxPriceMyr).replace('RM ', '')}</b></div>
+        <div><span>Price ratio</span><b>${Number(d.listing.priceRatio).toFixed(2)}×</b></div>
+      </div>
+      ${editing ? '' : `<label class="field"><span>Listing title <em id="cc-n" class="muted"></em></span><input id="cc-title" maxlength="${limit}" value="${esc(d.listing.generatedTitle)}"></label>
+      <div class="ed-note" style="margin-top:6px">Generated from the SKUs. Write your own for search; regrouping never changes it.</div>`}
+      <div class="impact">
+        <div class="imp"><span class="imp-ic">${ic('pin')}</span><div><b>${editing ? 'Stays pinned' : 'Pinned'}</b><span>The engine keeps exactly these ${d.listing.skus} SKUs together.</span></div></div>
+        <div class="imp"><span class="imp-ic">${ic('layers')}</span><div><b>The rest is regrouped</b><span>${rest.reduce((a, l) => a + l.skus, 0)} other SKUs → ${rest.length} listing${rest.length === 1 ? '' : 's'} (${g.listingsBefore - (editing ? 1 : 0)} before), all within ${esc(ch(L.channel))}’s limits.${market ? ` Marketplace items that are replaced are unlisted automatically, so no SKU is sold twice.` : ''}</span></div></div>
+        ${market ? `<label class="imp check"><input type="checkbox" id="cc-pub" checked><div><b>Publish to ${esc(ch(L.channel))} now</b><span>Creates the item with its ${d.listing.tiers.length === 2 ? 'two tiers' : 'tier'} and pushes the prices.</span></div></label>` : ''}
+      </div>
+      <div class="field-err" id="cc-err"></div>
+    </div>
+    <div class="dlg-f"><span class="grow"></span><button class="btn" value="cancel" formnovalidate>Back</button><button class="btn primary" type="submit" id="cc-go">${editing ? 'Save SKUs' : 'Create listing'}</button></div>`;
+  const title = $('#cc-title', form), count = () => { if (title) $('#cc-n', form).textContent = `${title.value.trim().length}/${limit}`; };
+  if (title) { title.oninput = count; count(); }
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const btn = $('#cc-go', form), err = $('#cc-err', form);
+    btn.disabled = true; err.textContent = '';
+    try {
+      let id = C.listingId, published = 0;
+      if (editing) await api(`/admin/listings/${id}/products`, { method: 'PUT', body: JSON.stringify({ productCodes: [...C.sel] }) });
+      else {
+        const t = title.value.trim();
+        const r = await api('/admin/listings', { method: 'POST', body: JSON.stringify({ channel: L.channel, productCodes: [...C.sel], title: t && t !== d.listing.generatedTitle ? t : null }) });
+        id = r.id;
+      }
+      if (market && $('#cc-pub', form)?.checked) published = (await api('/admin/listings/publish', { method: 'POST', body: JSON.stringify({ channel: L.channel }) })).published;
+      dlg.close();
+      L.compose = null;
+      L.flash = id;
+      cache.clear();
+      toast(editing ? 'SKUs saved; the rest was regrouped' : `Listing created${published ? ` and published to ${ch(L.channel)}` : ''}`, 'good');
+      render({ soft: true });
+      updateNavCount();
+    } catch (e) {
+      err.textContent = Array.isArray(e.body?.details) && e.body.details[0]?.message ? e.body.details.map((p) => p.message).join(' ') : e.message;
+      btn.disabled = false;
+    }
+  };
+  dlg.returnValue = '';
+  dlg.showModal();
+  title?.select();
+}
+
+function confirmBox({ title, text, confirm, icon = 'alert', danger = false }) {
+  const dlg = $('#edlg'), form = $('#ed-f');
+  form.onsubmit = null;
+  form.innerHTML = `<div class="dlg-h"><span class="dlg-ic${danger ? ' danger' : ''}">${ic(icon)}</span><div><h2 id="ed-t">${esc(title)}</h2><p>${text}</p></div></div>
+    <div class="dlg-f"><span class="grow"></span><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" value="ok">${esc(confirm)}</button></div>`;
+  dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true }));
+}
+
+async function listingAction(name, l, b, rerender) {
+  try {
+    if (name === 'rename') return renameListing(l);
+    if (name === 'skus') return startCompose(b, l, rerender);
+    if (name === 'pin') {
+      await api(`/admin/listings/${l.id}/pinned`, { method: 'PUT', body: JSON.stringify({ pinned: true }) });
+      L.flash = l.id;
+      return after(`Pinned “${l.title}”: the engine keeps it exactly as it is`);
+    }
+    if (name === 'unpin') {
+      if (!(await confirmBox({ title: 'Unpin this listing?', icon: 'unpin', confirm: 'Unpin and regroup', text: `The engine takes back its ${l.skus} SKUs and regroups ${esc(b.destinationName)} · ${TYPE[b.productType]}. This listing may change shape or be replaced; a replaced marketplace item is unlisted automatically.` }))) return;
+      await api(`/admin/listings/${l.id}/pinned`, { method: 'PUT', body: JSON.stringify({ pinned: false }) });
+      return after('Unpinned; the engine regrouped its SKUs');
+    }
+    if (name === 'delete') {
+      if (!(await confirmBox({ title: 'Delete this listing?', icon: 'trash', danger: true, confirm: 'Delete listing', text: `“${esc(l.title)}” is archived (orders that point at it keep their history) and its ${l.skus} SKUs go back to the engine.${l.published ? ` Its item is taken off ${esc(ch(L.channel))} automatically.` : ''}` }))) return;
+      await api(`/admin/listings/${l.id}`, { method: 'DELETE' });
+      return after('Listing deleted; its SKUs went back to the engine');
+    }
+  } catch (e) { toast(e.message, 'crit'); }
 }
 
 function listingTable(body, buckets) {
@@ -990,6 +1339,7 @@ async function renameListing(l) {
 
 async function openRegroup(data) {
   const dlg = $('#edlg'), form = $('#ed-f'), c = L.channel, market = c !== 'WEBSITE';
+  form.onsubmit = null;
   const unpublished = data.buckets.flatMap((b) => b.listings).filter((l) => !l.published).length;
   form.innerHTML = `<div class="dlg-h"><span class="dlg-ic">${ic('layers')}</span><div><h2 id="ed-t">Regroup ${esc(ch(c))} listings</h2><p>Runs the grouping engine on today’s catalogue and prices, and shows what would change before anything is saved.</p></div></div>
     <div class="dlg-b" id="rg-b"><div class="sk" style="height:64px;margin-bottom:10px"></div><div class="sk" style="height:120px"></div></div>

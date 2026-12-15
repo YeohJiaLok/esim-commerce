@@ -4,7 +4,7 @@ import { dec } from '../../src/common/money.js';
 import { loadCatalogueFile } from '../../src/catalogue/catalogue-file.js';
 import { CHANNEL_POLICIES } from '../../src/catalogue/grouping/policies.js';
 import { partitionGrid } from '../../src/catalogue/grouping/partition.js';
-import { assignSellerSkus, buildListingPlan, validatePlan } from '../../src/catalogue/grouping/plan.js';
+import { assignSellerSkus, buildListingPlan, checkManualListing, validatePlan } from '../../src/catalogue/grouping/plan.js';
 import type { PricedProduct } from '../../src/catalogue/grouping/types.js';
 import { defaultPriceMyr, priceRatio } from '../../src/pricing/pricing.js';
 
@@ -139,5 +139,44 @@ describe('seller SKUs', () => {
     const skus = [...assignSellerSkus(priced).values()];
     expect(new Set(skus).size).toBe(570);
     expect(skus.every((s) => /^[A-Z0-9-]+$/.test(s))).toBe(true);
+  });
+});
+
+describe('pinned listings (built by hand)', () => {
+  const policy = CHANNEL_POLICIES.SHOPEE;
+  const hk = (gb: number, days: number) =>
+    priced.find((p) => p.destinationId === 'HK-MO' && p.productType === 'DAILY_PACK' && p.allowanceMb === gb * 1024 && p.usagePeriodDays === days)!;
+  // Long-stay Hong Kong passes: durations the engine trims from Shopee.
+  const longStay = [1, 2, 3].flatMap((gb) => [11, 13, 14].map((d) => hk(gb, d).productCode));
+
+  it('keeps pinned products together, even ones curation drops, and still covers every product once', () => {
+    const base = buildListingPlan(priced, policy);
+    expect(longStay.every((c) => base.dropped.some((d) => d.productCode === c))).toBe(true);
+    const plan = buildListingPlan(priced, policy, [{ groupKey: 'manual:test', productCodes: longStay }]);
+    const mine = plan.listings.find((l) => l.groupKey === 'manual:test')!;
+    expect(mine).toMatchObject({ pinned: true, tier1Name: 'Data', tier2Name: 'Days' });
+    expect(mine.variations.map((v) => v.productCode).sort()).toEqual([...longStay].sort());
+    expect(validatePlan(plan, policy, codes)).toEqual([]);
+    expect(plan.dropped).toHaveLength(base.dropped.length - longStay.length);
+  });
+
+  it('takes pinned products out of the engine’s listings, and the engine regroups the rest within the limits', () => {
+    const taken = [1, 2].flatMap((gb) => [1, 2, 3].map((d) => hk(gb, d).productCode));
+    const plan = buildListingPlan(priced, policy, [{ groupKey: 'manual:x', productCodes: taken }]);
+    const engine = plan.listings.filter((l) => !l.pinned);
+    expect(engine.flatMap((l) => l.variations).some((v) => taken.includes(v.productCode))).toBe(false);
+    expect(validatePlan(plan, policy, codes)).toEqual([]);
+  });
+
+  it('explains every broken rule in words an admin can act on', () => {
+    const wide = priced.filter((p) => p.destinationId === 'CN' && p.productType === 'DATA_PACK');
+    const r = checkManualListing(wide, policy);
+    expect(r.problems.map((p) => p.rule)).toEqual(expect.arrayContaining(['maxPriceRatio']));
+    expect(r.problems.find((p) => p.rule === 'maxPriceRatio')!.message).toMatch(/limit is 7×/);
+    const mixed = checkManualListing([hk(1, 1), priced.find((p) => p.destinationId === 'CN')!], policy);
+    expect(mixed.problems.map((p) => p.rule)).toContain('oneGroup');
+    const taken = checkManualListing([hk(1, 1)], policy, { pinnedElsewhere: new Map([[hk(1, 1).productCode, 'HK promo']]) });
+    expect(taken.problems[0]!.message).toContain('HK promo');
+    expect(checkManualListing([hk(1, 1), hk(1, 2)], policy).problems).toEqual([]);
   });
 });

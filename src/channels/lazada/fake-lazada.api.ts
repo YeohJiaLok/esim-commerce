@@ -12,7 +12,8 @@ export class FakeLazadaApi implements LazadaApi {
   readonly pricePayloads: string[] = [];
   readonly productUpdates: string[] = [];
   readonly delivered: string[] = [];
-  private nextId = 4_000_000;
+  // Unique across processes (seed, demo, server, tests all publish into one database).
+  private nextId = Date.now() * 1000;
 
   constructor(private readonly config: AppConfig) {}
 
@@ -42,6 +43,9 @@ export class FakeLazadaApi implements LazadaApi {
         const skus = [...String(params.payload).matchAll(/<SellerSku>([^<]+)<\/SellerSku>/g)].map((m) => m[1]!);
         return ok({ data: { item_id: this.nextId++, sku_list: skus.map((s) => ({ seller_sku: s, sku_id: this.nextId++ })) } });
       }
+      case '/product/deactivate':
+        this.productUpdates.push(String(params.apiRequestBody));
+        return ok({});
       case '/product/update':
         this.productUpdates.push(String(params.payload));
         return ok({});

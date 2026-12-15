@@ -115,6 +115,8 @@ export interface MarketplaceAdapter {
   pushPrices(itemId: string, prices: PriceUpdate[]): Promise<void>;
   /** Title and which SKUs are on sale (stock 0 takes a SKU off sale without changing the item's tiers). */
   updateListing(itemId: string, update: ListingUpdate): Promise<void>;
+  /** Take an item off the marketplace (we archived the listing). */
+  unlistItem(itemId: string): Promise<void>;
   deliverEsim(externalOrderId: string, esim: EsimForDelivery): Promise<DeliveryResult>;
   markFulfilled(externalOrderId: string): Promise<void>;
 }

@@ -243,6 +243,13 @@ export class ShopeeAdapter implements MarketplaceAdapter {
     }
   }
 
+  async unlistItem(itemId: string): Promise<void> {
+    const r = await this.api.request<{ failure_list?: { item_id: number; failed_reason: string }[] }>('POST', '/api/v2/product/unlist_item', undefined, {
+      item_list: [{ item_id: Number(itemId), unlist: true }],
+    });
+    if (r.failure_list?.length) throw new PermanentError(`Shopee refused to unlist ${itemId}: ${r.failure_list.map((f) => f.failed_reason).join('; ')}`);
+  }
+
   async deliverEsim(orderSn: string, esim: EsimForDelivery): Promise<DeliveryResult> {
     // Stub: production sends the QR image + LPA string through Shopee seller chat.
     this.logger.log(`[stub] Shopee chat to buyer of ${orderSn}: eSIM ${esim.iccid}`);

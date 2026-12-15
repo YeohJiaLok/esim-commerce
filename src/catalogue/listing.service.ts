@@ -6,10 +6,12 @@ import type { Channel } from '../generated/prisma/enums.js';
 import { effectivePriceMyr } from '../pricing/pricing.js';
 import { JobQueue, JobType } from '../jobs/job-queue.service.js';
 import { PricingService } from '../pricing/pricing.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { randomUUID } from 'node:crypto';
+import { ConflictError } from '../common/errors.js';
+import { PrismaService, type Tx } from '../prisma/prisma.service.js';
 import { CHANNEL_POLICIES } from './grouping/policies.js';
-import { buildListingPlan, validatePlan } from './grouping/plan.js';
-import type { ListingPlan, PricedProduct } from './grouping/types.js';
+import { buildListingPlan, checkManualListing, validatePlan } from './grouping/plan.js';
+import type { ListingPlan, PinnedGroup, PlannedListing, PricedProduct } from './grouping/types.js';
 import type { NormalizedProduct } from './normalize.js';
 
 /**
@@ -39,12 +41,18 @@ export class ListingService implements OnModuleInit {
     this.jobs.register(JobType.PUSH_LISTING_DETAILS, async (p) => {
       await this.pushListingDetails(String(p.listingId));
     });
+    this.jobs.register(JobType.UNLIST_LISTING, async (p) => {
+      await this.unlist(String(p.listingId));
+    });
   }
 
-  /** Build (without saving) the plan for a channel from the current catalogue and prices. */
-  async plan(channel: Channel): Promise<{ plan: ListingPlan; productCodes: string[] }> {
-    const rule = await this.pricing.currentRule(channel);
-    const products = await this.prisma.providerProduct.findMany({
+  /**
+   * Build (without saving) the plan for a channel from the current catalogue, prices
+   * and pinned listings. `pins` replaces the saved pins (used for dry runs).
+   */
+  async plan(channel: Channel, db: Tx | PrismaService = this.prisma, pins?: PinnedGroup[]): Promise<{ plan: ListingPlan; productCodes: string[]; priced: PricedProduct[] }> {
+    const rule = await this.pricing.currentRule(channel, db);
+    const products = await db.providerProduct.findMany({
       where: { status: 'ACTIVE' },
       include: { destination: true, variations: { where: { channel }, select: { priceOverrideMyr: true } } },
     });
@@ -52,70 +60,205 @@ export class ListingService implements OnModuleInit {
       ...toNormalized(p),
       priceMyr: effectivePriceMyr(p.netPriceUsd, rule, p.variations[0]?.priceOverrideMyr ?? null),
     }));
-    return { plan: buildListingPlan(priced, CHANNEL_POLICIES[channel]), productCodes: products.map((p) => p.productCode) };
+    const pinned = pins ?? (await this.savedPins(channel, db));
+    return { plan: buildListingPlan(priced, CHANNEL_POLICIES[channel], pinned), productCodes: products.map((p) => p.productCode), priced };
+  }
+
+  private async savedPins(channel: Channel, db: Tx | PrismaService, except?: string) {
+    const rows = await db.listing.findMany({
+      where: { channel, pinned: true, status: 'ACTIVE', ...(except ? { id: { not: except } } : {}) },
+      select: { id: true, groupKey: true, title: true, titleOverride: true, pinnedProducts: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => ({ groupKey: r.groupKey, productCodes: r.pinnedProducts, id: r.id, title: r.titleOverride ?? r.title }));
   }
 
   async applyPlan(channel: Channel, actor: string) {
-    const { plan, productCodes } = await this.plan(channel);
+    return this.prisma.$transaction((tx) => this.applyPlanIn(tx, channel, actor), { timeout: 120_000 });
+  }
+
+  /** Apply the plan inside the caller's transaction (so pin changes and regrouping commit together). */
+  private async applyPlanIn(tx: Tx, channel: Channel, actor: string) {
+    const { plan, productCodes } = await this.plan(channel, tx);
     const violations = validatePlan(plan, CHANNEL_POLICIES[channel], productCodes);
     if (violations.length) throw new ValidationError(`Listing plan for ${channel} violates channel limits`, violations);
 
-    const products = new Map((await this.prisma.providerProduct.findMany({ select: { id: true, productCode: true } })).map((p) => [p.productCode, p.id]));
-    const summary = { channel, listings: plan.listings.length, variations: 0, created: 0, archived: 0, deactivated: 0, dropped: plan.dropped.length };
+    const products = new Map((await tx.providerProduct.findMany({ select: { id: true, productCode: true } })).map((p) => [p.productCode, p.id]));
+    const summary = { channel, listings: plan.listings.length, pinned: plan.listings.filter((l) => l.pinned).length, variations: 0, created: 0, archived: 0, deactivated: 0, dropped: plan.dropped.length, reshapedOnMarketplace: 0, unlisted: 0 };
 
-    await this.prisma.$transaction(
-      async (tx) => {
-        const keepListingIds: string[] = [];
-        const keepProductIds: string[] = [];
-        // Deactivate everything first, then re-activate what the plan places. Tier slots are
-        // unique among ACTIVE variations only (partial index), so variations can move
-        // between listings in any order inside this transaction.
-        const wasActive = new Set(
-          (await tx.listingVariation.findMany({ where: { channel, isActive: true }, select: { providerProductId: true } })).map((v) => v.providerProductId),
-        );
-        await tx.listingVariation.updateMany({ where: { channel }, data: { isActive: false } });
+    const keepListingIds: string[] = [];
+    const keepProductIds: string[] = [];
+    // Deactivate everything first, then re-activate what the plan places. Tier slots are
+    // unique among ACTIVE variations only (partial index), so variations can move
+    // between listings in any order inside this transaction.
+    const before = await tx.listingVariation.findMany({ where: { channel, isActive: true }, select: { providerProductId: true, listingId: true, sellerSku: true } });
+    const wasActive = new Set(before.map((v) => v.providerProductId));
+    await tx.listingVariation.updateMany({ where: { channel }, data: { isActive: false } });
 
-        for (const l of plan.listings) {
-          const listing = await tx.listing.upsert({
-            where: { channel_groupKey: { channel, groupKey: l.groupKey } },
-            create: {
-              channel, groupKey: l.groupKey, destinationId: l.destinationId, productType: l.productType, title: l.title,
-              tier1Name: l.tier1Name, tier1Options: l.tier1Options, tier2Name: l.tier2Name, tier2Options: l.tier2Options,
-              status: 'ACTIVE', syncStatus: channel === 'WEBSITE' ? 'NOT_APPLICABLE' : 'PENDING',
-            },
-            update: {
-              title: l.title, tier1Name: l.tier1Name, tier1Options: l.tier1Options, tier2Name: l.tier2Name, tier2Options: l.tier2Options, status: 'ACTIVE',
-            },
-          });
-          keepListingIds.push(listing.id);
-
-          for (const v of l.variations) {
-            const providerProductId = products.get(v.productCode)!;
-            keepProductIds.push(providerProductId);
-            const existing = await tx.listingVariation.findUnique({ where: { channel_providerProductId: { channel, providerProductId } } });
-            const placement = { listingId: listing.id, sellerSku: v.sellerSku, tier1Value: v.tier1Value, tier2Value: v.tier2Value, sortOrder: v.sortOrder, isActive: true };
-            if (existing) {
-              await tx.listingVariation.update({ where: { id: existing.id }, data: placement });
-            } else {
-              const created = await tx.listingVariation.create({
-                data: { ...placement, channel, providerProductId, priceMyr: v.priceMyr, priceSyncStatus: channel === 'WEBSITE' ? 'NOT_APPLICABLE' : 'PENDING' },
-              });
-              await tx.priceChange.create({ data: { variationId: created.id, oldPriceMyr: null, newPriceMyr: v.priceMyr, reason: 'INITIAL', actor } });
-              summary.created++;
-            }
-            summary.variations++;
-          }
+    for (const l of plan.listings) {
+      const listing = await tx.listing.upsert({
+        where: { channel_groupKey: { channel, groupKey: l.groupKey } },
+        create: {
+          channel, groupKey: l.groupKey, destinationId: l.destinationId, productType: l.productType, title: l.title,
+          tier1Name: l.tier1Name, tier1Options: l.tier1Options, tier2Name: l.tier2Name, tier2Options: l.tier2Options,
+          status: 'ACTIVE', syncStatus: channel === 'WEBSITE' ? 'NOT_APPLICABLE' : 'PENDING',
+        },
+        update: {
+          title: l.title, tier1Name: l.tier1Name, tier1Options: l.tier1Options, tier2Name: l.tier2Name, tier2Options: l.tier2Options, status: 'ACTIVE',
+        },
+      });
+      keepListingIds.push(listing.id);
+      // A live marketplace item whose SKUs differ from what it was published with no
+      // longer matches what we sell: flag it for an update (and clear the flag once a
+      // later regroup puts it back).
+      if (listing.externalItemId && listing.publishedSkus.length) {
+        const same = [...listing.publishedSkus].sort().join(',') === l.variations.map((v) => v.sellerSku).sort().join(',');
+        if (!same) {
+          await tx.listing.update({ where: { id: listing.id }, data: { syncStatus: 'PENDING', syncError: RESHAPED } });
+          summary.reshapedOnMarketplace++;
+        } else if (listing.syncError === RESHAPED) {
+          await tx.listing.update({ where: { id: listing.id }, data: { syncStatus: 'IN_SYNC', syncError: null } });
         }
+      }
 
-        summary.archived = (await tx.listing.updateMany({ where: { channel, id: { notIn: keepListingIds }, status: { not: 'ARCHIVED' } }, data: { status: 'ARCHIVED' } })).count;
-        const kept = new Set(keepProductIds);
-        summary.deactivated = [...wasActive].filter((id) => !kept.has(id)).length;
-        await tx.auditLog.create({ data: { actor, action: 'listings.applyPlan', entity: 'Channel', entityId: channel, after: summary } });
-      },
-      { timeout: 120_000 },
-    );
+      for (const v of l.variations) {
+        const providerProductId = products.get(v.productCode)!;
+        keepProductIds.push(providerProductId);
+        const existing = await tx.listingVariation.findUnique({ where: { channel_providerProductId: { channel, providerProductId } } });
+        const placement = { listingId: listing.id, sellerSku: v.sellerSku, tier1Value: v.tier1Value, tier2Value: v.tier2Value, sortOrder: v.sortOrder, isActive: true };
+        if (existing) {
+          await tx.listingVariation.update({ where: { id: existing.id }, data: placement });
+        } else {
+          const created = await tx.listingVariation.create({
+            data: { ...placement, channel, providerProductId, priceMyr: v.priceMyr, priceSyncStatus: channel === 'WEBSITE' ? 'NOT_APPLICABLE' : 'PENDING' },
+          });
+          await tx.priceChange.create({ data: { variationId: created.id, oldPriceMyr: null, newPriceMyr: v.priceMyr, reason: 'INITIAL', actor } });
+          summary.created++;
+        }
+        summary.variations++;
+      }
+    }
+
+    // An archived listing that is live on a marketplace would keep selling there: unlist it.
+    const liveArchived = await tx.listing.findMany({ where: { channel, id: { notIn: keepListingIds }, status: { not: 'ARCHIVED' }, externalItemId: { not: null } }, select: { id: true } });
+    for (const { id } of liveArchived) {
+      await tx.listing.update({ where: { id }, data: { syncStatus: 'PENDING', syncError: 'Archived by regrouping: being unlisted from the marketplace.' } });
+      await this.jobs.enqueue(tx, JobType.UNLIST_LISTING, { listingId: id }, { dedupeKey: `unlist:${id}` });
+    }
+    summary.unlisted = liveArchived.length;
+    summary.archived = (await tx.listing.updateMany({ where: { channel, id: { notIn: keepListingIds }, status: { not: 'ARCHIVED' } }, data: { status: 'ARCHIVED' } })).count;
+    const kept = new Set(keepProductIds);
+    summary.deactivated = [...wasActive].filter((id) => !kept.has(id)).length;
+    await tx.auditLog.create({ data: { actor, action: 'listings.applyPlan', entity: 'Channel', entityId: channel, after: summary } });
     this.logger.log(`applied ${channel} plan: ${JSON.stringify(summary)}`);
     return summary;
+  }
+
+  // ---- listings built by hand (pinned) ------------------------------------------------
+
+  /**
+   * Dry run of a hand-built listing: the listing it would be (tiers, title, prices),
+   * every rule it breaks, and how the engine would regroup the rest of its
+   * destination. Nothing is saved. `listingId` = editing that pinned listing.
+   */
+  async draft(channel: Channel, productCodes: string[], opts: { title?: string | null; listingId?: string } = {}) {
+    const others = await this.savedPins(channel, this.prisma, opts.listingId);
+    const { plan, priced } = await this.plan(channel, this.prisma, [...others, { groupKey: DRAFT_KEY, productCodes }]);
+    const byCode = new Map(priced.map((p) => [p.productCode, p]));
+    const unknown = productCodes.filter((c) => !byCode.has(c));
+    const picked = productCodes.map((c) => byCode.get(c)).filter((p): p is PricedProduct => p !== undefined);
+    const pinnedElsewhere = new Map(others.flatMap((o) => o.productCodes.map((c) => [c, o.title] as const)));
+    const { listing, problems } = checkManualListing(picked, CHANNEL_POLICIES[channel], { title: opts.title, pinnedElsewhere });
+    if (unknown.length) problems.unshift({ rule: 'unknown', message: `${unknown.length} product(s) are not in the active catalogue.` });
+
+    const first = picked[0];
+    const inBucket = (l: PlannedListing) => first && l.destinationId === first.destinationId && l.productType === first.productType;
+    const before = (await this.plan(channel)).plan.listings.filter(inBucket);
+    const after = plan.listings.filter(inBucket).sort(bySortKey);
+    const cells: Record<string, number | null> = {};
+    after.forEach((l, i) => l.variations.forEach((v) => (cells[v.productCode] = i + 1)));
+    return {
+      channel, valid: problems.length === 0, problems,
+      listing: listing && {
+        title: opts.title?.trim() || listing.title, generatedTitle: listing.title, skus: listing.variations.length,
+        tiers: [{ name: listing.tier1Name, options: listing.tier1Options }, ...(listing.tier2Name ? [{ name: listing.tier2Name, options: listing.tier2Options }] : [])],
+        minPriceMyr: listing.minPriceMyr.toFixed(2), maxPriceMyr: listing.maxPriceMyr.toFixed(2), priceRatio: listing.priceRatio.toFixed(2),
+        includesDropped: picked.filter((p) => !before.some((l) => l.variations.some((v) => v.productCode === p.productCode))).length,
+      },
+      group: first ? {
+        listingsBefore: before.length, listingsAfter: after.length,
+        listings: after.map((l, i) => ({ n: i + 1, title: l.groupKey === DRAFT_KEY ? (opts.title?.trim() || l.title) : l.title, skus: l.variations.length, draft: l.groupKey === DRAFT_KEY, pinned: !!l.pinned, priceRatio: l.priceRatio.toFixed(2) })),
+        cells,
+        dropped: plan.dropped.filter((d) => byCode.get(d.productCode)?.destinationId === first.destinationId && byCode.get(d.productCode)?.productType === first.productType).length,
+      } : null,
+    };
+  }
+
+  /** Build a listing by hand. It is pinned; the rest of its destination is regrouped in the same transaction. */
+  async createManual(channel: Channel, productCodes: string[], title: string | null, actor: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const listing = await this.checkPins(tx, channel, productCodes, title);
+      const created = await tx.listing.create({
+        data: {
+          channel, groupKey: `manual:${randomUUID().slice(0, 8)}`, destinationId: listing.destinationId, productType: listing.productType,
+          title: listing.title, titleOverride: title?.trim() || null, tier1Name: listing.tier1Name, tier1Options: listing.tier1Options,
+          tier2Name: listing.tier2Name, tier2Options: listing.tier2Options, status: 'ACTIVE', syncStatus: channel === 'WEBSITE' ? 'NOT_APPLICABLE' : 'PENDING',
+          pinned: true, pinnedProducts: productCodes, createdBy: actor,
+        },
+      });
+      const regrouped = await this.applyPlanIn(tx, channel, actor);
+      await tx.auditLog.create({ data: { actor, action: 'listing.create', entity: 'Listing', entityId: created.id, after: { channel, productCodes, title: title ?? listing.title } } });
+      return { id: created.id, groupKey: created.groupKey, title: created.titleOverride ?? created.title, skus: productCodes.length, regrouped };
+    }, { timeout: 120_000 });
+  }
+
+  /** Change which products a pinned listing holds; the engine regroups what it lets go. */
+  async setPinnedProducts(listingId: string, productCodes: string[], actor: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const l = await tx.listing.findUnique({ where: { id: listingId } });
+      if (!l) throw new NotFoundError('Listing', listingId);
+      if (!l.pinned) throw new ConflictError('Only a pinned listing has hand-picked SKUs. Pin it first.');
+      await this.checkPins(tx, l.channel, productCodes, l.titleOverride, listingId);
+      await tx.listing.update({ where: { id: l.id }, data: { pinnedProducts: productCodes } });
+      const regrouped = await this.applyPlanIn(tx, l.channel, actor);
+      await tx.auditLog.create({ data: { actor, action: 'listing.products', entity: 'Listing', entityId: l.id, before: { productCodes: l.pinnedProducts }, after: { productCodes } } });
+      return { id: l.id, skus: productCodes.length, regrouped };
+    }, { timeout: 120_000 });
+  }
+
+  /** Freeze an engine listing as it is now, or hand a pinned one back to the engine. */
+  async setPinned(listingId: string, pinned: boolean, actor: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const l = await tx.listing.findUnique({ where: { id: listingId }, include: { variations: { where: { isActive: true }, include: { providerProduct: { select: { productCode: true } } } } } });
+      if (!l) throw new NotFoundError('Listing', listingId);
+      if (l.status !== 'ACTIVE') throw new ConflictError('This listing is archived.');
+      if (l.pinned === pinned) return { id: l.id, pinned, changed: false, archived: false };
+      await tx.listing.update({ where: { id: l.id }, data: pinned ? { pinned: true, pinnedProducts: l.variations.map((v) => v.providerProduct.productCode) } : { pinned: false, pinnedProducts: [] } });
+      const regrouped = pinned ? null : await this.applyPlanIn(tx, l.channel, actor);
+      const after = await tx.listing.findUniqueOrThrow({ where: { id: l.id }, select: { status: true } });
+      await tx.auditLog.create({ data: { actor, action: pinned ? 'listing.pin' : 'listing.unpin', entity: 'Listing', entityId: l.id } });
+      return { id: l.id, pinned, changed: true, archived: after.status === 'ARCHIVED', regrouped };
+    }, { timeout: 120_000 });
+  }
+
+  /** Delete a hand-built listing: archived (orders keep pointing at it), its products go back to the engine. */
+  async deleteManual(listingId: string, actor: string) {
+    const l = await this.prisma.listing.findUnique({ where: { id: listingId } });
+    if (!l) throw new NotFoundError('Listing', listingId);
+    if (!l.groupKey.startsWith('manual:')) throw new ConflictError('The engine built this listing, so it would come back on the next regroup. Pin it to keep it as it is, or regroup.');
+    return this.setPinned(listingId, false, actor);
+  }
+
+  private async checkPins(tx: Tx, channel: Channel, productCodes: string[], title: string | null, except?: string): Promise<PlannedListing> {
+    const others = await this.savedPins(channel, tx, except);
+    const { priced } = await this.plan(channel, tx, []);
+    const byCode = new Map(priced.map((p) => [p.productCode, p]));
+    const unknown = productCodes.filter((c) => !byCode.has(c));
+    if (unknown.length) throw new ValidationError(`Not in the active catalogue: ${unknown.join(', ')}`);
+    const pinnedElsewhere = new Map(others.flatMap((o) => o.productCodes.map((c) => [c, o.title] as const)));
+    const { listing, problems } = checkManualListing(productCodes.map((c) => byCode.get(c)!), CHANNEL_POLICIES[channel], { title, pinnedElsewhere });
+    if (problems.length || !listing) throw new ValidationError(problems.map((p) => p.message).join(' '), problems);
+    return listing;
   }
 
   /**
@@ -136,7 +279,7 @@ export class ListingService implements OnModuleInit {
           variations: l.variations.map((v) => ({ sellerSku: v.sellerSku, tier1Value: v.tier1Value, tier2Value: v.tier2Value, priceMyr: v.priceMyr.toFixed(2) })),
         });
         await this.prisma.$transaction(async (tx) => {
-          await tx.listing.update({ where: { id: l.id }, data: { externalItemId: res.itemId, syncStatus: 'IN_SYNC', lastSyncedAt: new Date(), syncError: null } });
+          await tx.listing.update({ where: { id: l.id }, data: { externalItemId: res.itemId, syncStatus: 'IN_SYNC', lastSyncedAt: new Date(), syncError: null, publishedSkus: l.variations.map((v) => v.sellerSku) } });
           for (const v of l.variations) {
             await tx.listingVariation.update({
               where: { id: v.id },
@@ -261,6 +404,16 @@ export class ListingService implements OnModuleInit {
     return { id: v.id, sellerSku: v.sellerSku, selling, changed: true };
   }
 
+  /** Job: take an archived listing's item off the marketplace. A listing in use again is left alone. */
+  async unlist(listingId: string): Promise<'unlisted' | 'skipped'> {
+    const l = await this.prisma.listing.findUnique({ where: { id: listingId } });
+    if (!l || l.status !== 'ARCHIVED' || !l.externalItemId || l.channel === 'WEBSITE') return 'skipped';
+    await this.adapters[l.channel].unlistItem(l.externalItemId);
+    await this.prisma.listing.update({ where: { id: l.id }, data: { syncStatus: 'IN_SYNC', syncError: null, lastSyncedAt: new Date() } });
+    this.logger.log(`unlisted ${l.channel} item ${l.externalItemId} (${l.groupKey})`);
+    return 'unlisted';
+  }
+
   /** Job: send a published listing's title and which SKUs are on sale. Idempotent. */
   async pushListingDetails(listingId: string): Promise<'pushed' | 'nothing' | 'unpublished'> {
     const l = await this.prisma.listing.findUnique({ where: { id: listingId }, include: { variations: { where: { isActive: true } } } });
@@ -325,12 +478,12 @@ export class ListingService implements OnModuleInit {
       include: { destination: true, variations: { where: { channel }, select: { id: true, priceOverrideMyr: true, delistedAt: true, priceSyncStatus: true, priceSyncError: true } } },
     });
     const saved = new Map(
-      (await this.prisma.listing.findMany({ where: { channel, status: 'ACTIVE' }, select: { id: true, groupKey: true, titleOverride: true, externalItemId: true, syncStatus: true } })).map((l) => [l.groupKey, l]),
+      (await this.prisma.listing.findMany({ where: { channel, status: 'ACTIVE' }, select: { id: true, groupKey: true, titleOverride: true, externalItemId: true, syncStatus: true, syncError: true, createdBy: true } })).map((l) => [l.groupKey, l]),
     );
 
     type Bucket = {
       destinationId: string; destinationName: string; productType: string; sortOrder: number;
-      listings: { n: number; id: string | null; groupKey: string; title: string; generatedTitle: string; renamed: boolean; published: boolean; syncStatus: string | null; skus: number; minPriceMyr: string; maxPriceMyr: string; priceRatio: string; tiers: string[] }[];
+      listings: { n: number; id: string | null; groupKey: string; title: string; generatedTitle: string; renamed: boolean; published: boolean; syncStatus: string | null; syncError: string | null; pinned: boolean; manual: boolean; createdBy: string | null; skus: number; minPriceMyr: string; maxPriceMyr: string; priceRatio: string; tiers: string[] }[];
       rows: { key: number; label: string }[]; cols: number[];
       cells: Record<string, unknown>[];
     };
@@ -350,6 +503,7 @@ export class ListingService implements OnModuleInit {
       b.listings.push({
         n, id: saved.get(l.groupKey)?.id ?? null, groupKey: l.groupKey, title: saved.get(l.groupKey)?.titleOverride ?? l.title, generatedTitle: l.title,
         renamed: !!saved.get(l.groupKey)?.titleOverride, published: !!saved.get(l.groupKey)?.externalItemId, syncStatus: saved.get(l.groupKey)?.syncStatus ?? null,
+        syncError: saved.get(l.groupKey)?.syncError ?? null, pinned: !!l.pinned, manual: l.groupKey.startsWith('manual:'), createdBy: saved.get(l.groupKey)?.createdBy ?? null,
         skus: l.variations.length,
         minPriceMyr: l.minPriceMyr.toFixed(2), maxPriceMyr: l.maxPriceMyr.toFixed(2), priceRatio: l.priceRatio.toFixed(2),
         tiers: [l.tier1Name, ...(l.tier2Name ? [l.tier2Name] : [])],
@@ -412,3 +566,7 @@ function toNormalized(p: {
     limitSpeed: p.limitSpeed, ruleDesc: p.ruleDesc, providerModifiedAt: p.providerModifiedAt,
   };
 }
+
+const DRAFT_KEY = 'draft';
+const RESHAPED = 'SKUs changed by regrouping since it was published: update the item’s variations on the marketplace.';
+const bySortKey = (a: PlannedListing, b: PlannedListing) => a.sortKey[0] - b.sortKey[0] || a.sortKey[1] - b.sortKey[1];

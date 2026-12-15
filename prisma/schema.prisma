@@ -156,6 +156,14 @@ model Listing {
   title          String
   /// Admin's own title. The grouping engine never overwrites it; null shows `title`.
   titleOverride  String?
+  /// Pinned listings belong to an admin, not to the grouping engine: the engine keeps
+  /// exactly these products together and groups only the rest. A listing an admin built
+  /// by hand (groupKey "manual:...") is always pinned; an engine listing can be pinned
+  /// to freeze it.
+  pinned         Boolean       @default(false)
+  /// Product codes of a pinned listing (the engine's input; variations follow it).
+  pinnedProducts String[]
+  createdBy      String?
   /// Up to two variation tiers (both marketplaces allow at most 2).
   tier1Name      String
   tier1Options   String[]
@@ -164,6 +172,9 @@ model Listing {
   status         ListingStatus @default(DRAFT)
   /// Shopee item_id / Lazada item_id once the listing exists on the marketplace.
   externalItemId String?
+  /// Seller SKUs the marketplace item was created with: regrouping that changes them
+  /// flags the item for an update; regrouping back clears the flag.
+  publishedSkus  String[]
   syncStatus     SyncStatus    @default(PENDING)
   syncError      String?
   lastSyncedAt   DateTime?     @db.Timestamptz(3)
