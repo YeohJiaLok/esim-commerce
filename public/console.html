@@ -306,12 +306,13 @@
   .cms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0 10px; }
   .cm { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
   .cm > span { display: block; font-size: 11px; color: var(--text-secondary); font-weight: 550; }
-  .cm b { display: block; font-size: 17px; margin-top: 2px; font-variant-numeric: tabular-nums; } .cm b small { font-size: 12px; color: var(--text-tertiary); font-weight: 500; }
-  .cm > small { color: var(--text-tertiary); font-size: 11px; }
+  .cm b { display: block; font-size: 17px; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #cm-p { font-size: 15px; line-height: 23px; } .cm b small { font-size: 12px; color: var(--text-tertiary); font-weight: 500; }
+  /* One line, always: text that wrapped here moved the grid under the pointer mid-drag. */
+  .cm > small { display: block; color: var(--text-tertiary); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cm .t { height: 5px; background: var(--surface-3); border-radius: 3px; margin-top: 6px; overflow: hidden; }
   .cm .f { height: 100%; width: 0; background: var(--good); border-radius: 3px; transition: width .3s cubic-bezier(.2,.7,.2,1), background-color .2s ease; }
   .cm.near .f { background: var(--warning); } .cm.over .f { background: var(--critical); } .cm.over b .v { color: var(--crit-text); }
-  .cp-msg { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: var(--surface-1); border: 1px solid var(--border); font-size: 13px; color: var(--text-secondary); min-height: 42px; }
+  .cp-msg { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: var(--surface-1); border: 1px solid var(--border); font-size: 13px; color: var(--text-secondary); min-height: 62px; }
   .cp-msg > div { display: grid; gap: 2px; } .cp-msg b { color: var(--text-primary); }
   .cp-msg ul { margin: 4px 0 0; padding-left: 18px; }
   .cp-msg.good { border-color: color-mix(in srgb, var(--good) 40%, transparent); background: var(--good-soft); } .cp-msg.good svg.i { color: var(--good-text); }
@@ -977,8 +978,10 @@ function renderBucket(host, b, maxRatio, policy, rerender) {
     setM('#cm-r', ratio, maxRatio, n ? `${ratio.toFixed(2)}×` : '–');
     const rows = new Set(sel.map((c) => c.row)).size, cols = new Set(sel.map((c) => c.col)).size;
     $('#cm-t', host).textContent = n ? (rows === 1 ? `${cols} day option${cols > 1 ? 's' : ''}` : `${rows} × ${cols}`) : '–';
-    $('#cm-t2', host).textContent = n && rows === 1 ? 'Days (one allowance: in the title)' : 'Data × Days';
-    $('#cm-p', host).textContent = n ? `${rm(Math.min(...ps))} – ${rm(Math.max(...ps)).replace('RM ', '')}` : '–';
+    $('#cm-t2', host).textContent = n && rows === 1 ? 'Days · allowance in title' : 'Data × Days';
+    const lo = Math.min(...ps), hi = Math.max(...ps);
+    $('#cm-p', host).textContent = !n ? '–' : lo === hi ? rm(lo) : `${rm(lo)} – ${rm(hi).replace('RM ', '')}`;
+    $('#cm-p', host).title = $('#cm-p', host).textContent;
   }
   function message() {
     const box = $('#cp-msg', host), go = $('#cp-go', host);

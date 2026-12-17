@@ -181,12 +181,19 @@ test.describe('Listings', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('#cp')).toBeHidden();
 
-    // Create by dragging a rectangle.
+    // Create by dragging a rectangle. Compose mode scrolls its panel into view: let it settle
+    // and measure the cells only then, as a person would see where they drag.
     await page.locator('#compose').click();
+    await expect(page.locator('#cp')).toBeVisible();
+    await page.waitForTimeout(400);
+    await gridCell(page, '3GB · 10 days').scrollIntoViewIfNeeded();
     const from = await gridCell(page, '1GB · 7 days').boundingBox();
+    const gridTop = (await page.locator('#gdetail .g').boundingBox())!.y;
     const to = await gridCell(page, '3GB · 10 days').boundingBox();
     await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
     await page.mouse.down();
+    // Nothing above the grid may change size when a drag starts: the cells must stay under the pointer.
+    expect((await page.locator('#gdetail .g').boundingBox())!.y).toBeCloseTo(gridTop, 0);
     await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 6 });
     await page.mouse.up();
     await expect(page.locator('#cm-n .v')).toHaveText('4');
