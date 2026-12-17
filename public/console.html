@@ -547,6 +547,16 @@ function toast(message, kind = 'info') {
 }
 
 /** Resolves with the trimmed text, '' when allowEmpty and left empty, or null when cancelled. */
+// A dialog's Cancel button is a submit button (value="cancel"), so the save handlers in
+// form.onsubmit would run on Cancel too. Catch it first, on the way down, and just close.
+document.addEventListener('submit', (ev) => {
+  if (ev.submitter?.value !== 'cancel') return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  const dlg = ev.target.closest('dialog');
+  if (dlg) dlg.close('cancel');
+}, true);
+
 function ask({ title, text, label, confirm, value = '', allowEmpty = false }) {
   const dlg = $('#askdlg');
   $('#ask-t').textContent = title;
