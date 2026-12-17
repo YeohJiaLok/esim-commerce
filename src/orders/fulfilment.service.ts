@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { AppConfig } from '../config/app-config.js';
-import { RetryableError } from '../common/errors.js';
+import { NotFoundError, RetryableError } from '../common/errors.js';
 import { JobQueue, JobType } from '../jobs/job-queue.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { PrismaService, isUniqueViolation } from '../prisma/prisma.service.js';
@@ -274,7 +274,9 @@ export class FulfilmentService implements OnModuleInit {
   /** Admin: put FAILED units of an order back in the queue (e.g. after a balance top-up). */
   async retryFailed(orderId: string, actor: string): Promise<number> {
     return this.prisma.$transaction(async (tx) => {
+      if (!(await tx.order.findUnique({ where: { id: orderId }, select: { id: true } }))) throw new NotFoundError('Order', orderId);
       const units = await tx.esimUnit.findMany({ where: { orderId, status: 'FAILED' } });
+      if (units.length === 0) return 0; // nothing to retry: change nothing
       for (const u of units) {
         await tx.esimUnit.update({ where: { id: u.id }, data: { status: 'PENDING', retryResetAt: new Date() } });
         await this.jobs.enqueue(tx, JobType.PURCHASE_ESIM, { unitId: u.id }, { dedupeKey: `purchase:${u.id}` });

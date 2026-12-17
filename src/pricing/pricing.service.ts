@@ -105,8 +105,12 @@ export class PricingService {
 
   /** Add a pricing rule (global or per channel) and reprice every non-overridden variation it affects. */
   async setRule(input: { channel: Channel | null; markup: string; usdToMyr: string; acknowledgeLoss?: boolean }, actor: string) {
+    if (!dec(input.markup).greaterThan(0) || !dec(input.usdToMyr).greaterThan(0)) throw new ValidationError('Markup and exchange rate must be greater than 0');
     return this.prisma.$transaction(
       async (tx) => {
+        // Re-sending the rule already in force changes nothing: no new rule row, no audit entry.
+        const latest = await tx.pricingRule.findFirst({ where: { channel: input.channel, effectiveFrom: { lte: new Date() } }, orderBy: { effectiveFrom: 'desc' } });
+        if (latest && latest.markup.equals(dec(input.markup)) && latest.usdToMyr.equals(dec(input.usdToMyr))) return { rule: latest, variationsRepriced: 0, changed: false };
         const rule = await tx.pricingRule.create({
           data: { channel: input.channel, markup: dec(input.markup), usdToMyr: dec(input.usdToMyr), createdBy: actor },
         });
@@ -120,6 +124,8 @@ export class PricingService {
             .filter((v) => v.priceOverrideMyr === null)
             .map((v) => ({ v, price: defaultPriceMyr(v.netPriceUsd, params), m: breakEvenPriceMyr(v.netPriceUsd, params.usdToMyr, this.feePct(ch), this.config.env.MIN_MARGIN_PCT) }))
             .filter((x) => x.price.lessThan(x.m));
+          const free = vars.filter((v) => v.priceOverrideMyr === null && !defaultPriceMyr(v.netPriceUsd, params).greaterThan(0));
+          if (free.length) throw new ValidationError(`This rule would price ${free.length} SKUs at RM 0.00 on ${ch}. Use a larger markup or exchange rate.`);
           if (belowCost.length) {
             losing.push({ channel: ch, count: belowCost.length, examples: belowCost.slice(0, 3).map((x) => ({ variationId: x.v.id, priceMyr: x.price.toFixed(2), breakEvenPriceMyr: x.m.toFixed(2) })) });
           }
@@ -132,7 +138,7 @@ export class PricingService {
           );
         }
         await tx.auditLog.create({ data: { actor, action: 'pricing.rule.create', entity: 'PricingRule', entityId: rule.id, after: { ...input, belowBreakEven: losing.map((l) => ({ channel: l.channel, count: l.count })) } } });
-        return { rule, variationsRepriced: changed };
+        return { rule, variationsRepriced: changed, changed: true };
       },
       { timeout: 60_000 },
     );
@@ -146,6 +152,12 @@ export class PricingService {
       const override = priceMyr === null ? null : toSen(priceMyr);
       if (override !== null && override.lessThanOrEqualTo(0)) throw new ValidationError('Price must be positive');
       const params = await this.currentRule(v.channel, tx);
+      // Same as what is saved: nothing to record, nothing to push.
+      const same = override === null ? v.priceOverrideMyr === null : v.priceOverrideMyr !== null && v.priceOverrideMyr.equals(override);
+      if (same) {
+        const current = await tx.listingVariation.findUniqueOrThrow({ where: { id: variationId } });
+        return { ...current, changed: false, margin: this.margin(v.channel, v.netPriceUsd, params.usdToMyr, current.priceMyr) };
+      }
       const margin = override === null ? null : this.margin(v.channel, v.netPriceUsd, params.usdToMyr, override);
       const belowBreakEven = margin !== null && override!.lessThan(margin.breakEvenPriceMyr);
       if (belowBreakEven && !opts.acknowledgeLoss) {
@@ -232,7 +244,7 @@ export class PricingService {
     }
     const pushListings = [...new Set(changes.filter((c) => c.v.channel !== 'WEBSITE').map((c) => c.v.listingId))];
     for (const listingId of pushListings) {
-      await this.jobs.enqueue(tx, JobType.PUSH_LISTING_PRICES, { listingId }, { dedupeKey: `push-prices:${listingId}` });
+      await this.jobs.enqueue(tx, JobType.PUSH_LISTING_PRICES, { listingId }, { dedupeKey: `push-prices:${listingId}`, rerunIfRunning: true });
     }
     return changes.length;
   }

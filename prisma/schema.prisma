@@ -639,6 +639,7 @@ enum JobStatus {
   RUNNING
   SUCCEEDED
   DEAD // gave up after maxAttempts; visible to ops
+  SUPERSEDED // a DEAD job whose work a newer job with the same dedupeKey already covers
 }
 
 /// Transactional outbox / work queue in Postgres. Jobs are inserted in the same
@@ -657,6 +658,8 @@ model Job {
   lockedAt    DateTime? @db.Timestamptz(3)
   lockedBy    String?
   lastError   String?
+  /// Asked for again while RUNNING (enqueue with rerunIfRunning): runs once more when it finishes.
+  rerunRequested Boolean @default(false)
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
 

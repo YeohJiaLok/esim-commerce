@@ -22,6 +22,10 @@ const channel = z.enum(['WEBSITE', 'SHOPEE', 'LAZADA']);
 const marketplace = z.enum(['SHOPEE', 'LAZADA']);
 const decimal = z.string().regex(/^\d+(\.\d+)?$/);
 const money = z.string().regex(/^\d+(\.\d{1,2})?$/);
+/** A decimal above zero (markup, exchange rate): 0 would make every price RM 0.00. */
+/** A listing title someone typed: the same rule for the draft check, create and rename. */
+const listingTitle = z.string().trim().min(5, 'A listing title needs at least 5 characters').max(255);
+const positiveDecimal = decimal.refine((v) => Number(v) > 0, 'Must be greater than 0');
 const dateRange = z.object({
   from: z.coerce.date().default(() => new Date(Date.now() - 30 * 86_400_000)),
   to: z.coerce.date().default(() => new Date(Date.now() + 86_400_000)),
@@ -98,14 +102,14 @@ export class AdminController {
 
   @Post('listings/draft')
   @ApiDoc('Dry-run a hand-built listing: the listing it would be, every rule it breaks, and how the engine would regroup the rest of its destination')
-  draft(@Body(new ZodPipe(z.object({ channel, productCodes: z.array(z.string().min(1)).max(500), title: z.string().max(255).nullable().optional(), listingId: z.uuid().optional() }))) b: { channel: z.infer<typeof channel>; productCodes: string[]; title?: string | null; listingId?: string }) {
+  draft(@Body(new ZodPipe(z.object({ channel, productCodes: z.array(z.string().min(1)).max(500), title: listingTitle.nullable().optional(), listingId: z.uuid().optional() }))) b: { channel: z.infer<typeof channel>; productCodes: string[]; title?: string | null; listingId?: string }) {
     return this.listings.draft(b.channel, b.productCodes, { title: b.title, listingId: b.listingId });
   }
 
   /** Build a listing by hand from chosen products. It is pinned; the rest of its destination is regrouped. */
   @Post('listings')
   @ApiDoc('Create a listing by hand (pinned); the engine regroups the rest of its destination in the same transaction', { description: '422 with every broken rule (SKU limit, price ratio, mixed destinations, products pinned elsewhere).' })
-  createListing(@Body(new ZodPipe(z.object({ channel, productCodes: z.array(z.string().min(1)).min(1).max(500), title: z.string().trim().min(5).max(255).nullable().optional() }))) b: { channel: z.infer<typeof channel>; productCodes: string[]; title?: string | null }, @Headers('x-actor') actor?: string) {
+  createListing(@Body(new ZodPipe(z.object({ channel, productCodes: z.array(z.string().min(1)).min(1).max(500), title: listingTitle.nullable().optional() }))) b: { channel: z.infer<typeof channel>; productCodes: string[]; title?: string | null }, @Headers('x-actor') actor?: string) {
     return this.listings.createManual(b.channel, b.productCodes, b.title ?? null, actorOf(actor));
   }
 
@@ -130,7 +134,7 @@ export class AdminController {
   /** Rename a listing; { "title": null } restores the generated title. Pushed to a published marketplace item. */
   @Patch('listings/:id')
   @ApiDoc('Rename a listing (null restores the generated title); kept across regrouping and pushed to the marketplace')
-  rename(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ title: z.string().trim().min(5).max(255).nullable() }))) b: { title: string | null }, @Headers('x-actor') actor?: string) {
+  rename(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ title: listingTitle.nullable() }))) b: { title: string | null }, @Headers('x-actor') actor?: string) {
     return this.listings.rename(id, b.title, actorOf(actor));
   }
 
@@ -152,7 +156,7 @@ export class AdminController {
   /** New markup / FX rule (global when channel is null); reprices and pushes. */
   @Post('pricing/rules')
   @ApiDoc('Add a markup / FX rule (global or per channel); reprices and queues marketplace pushes', { description: 'Refused with 422 when it would breach a Shopee 7x listing range, or price SKUs below break-even after channel fees (unless acknowledgeLoss).' })
-  setRule(@Body(new ZodPipe(z.object({ channel: channel.nullable().default(null), markup: decimal, usdToMyr: decimal, acknowledgeLoss: z.boolean().optional() }))) b: { channel: z.infer<typeof channel> | null; markup: string; usdToMyr: string; acknowledgeLoss?: boolean }, @Headers('x-actor') actor?: string) {
+  setRule(@Body(new ZodPipe(z.object({ channel: channel.nullable().default(null), markup: positiveDecimal, usdToMyr: positiveDecimal, acknowledgeLoss: z.boolean().optional() }))) b: { channel: z.infer<typeof channel> | null; markup: string; usdToMyr: string; acknowledgeLoss?: boolean }, @Headers('x-actor') actor?: string) {
     return this.pricing.setRule(b, actorOf(actor));
   }
 

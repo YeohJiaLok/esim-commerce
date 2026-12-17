@@ -149,7 +149,7 @@ export class ChannelSyncService implements OnModuleInit, OnApplicationBootstrap,
     const refunds = await adapter.listRefundsUpdated(from, now);
     await this.prisma.$transaction(async (tx) => {
       for (const id of orderIds) {
-        await this.jobs.enqueue(tx, JobType.SYNC_MARKETPLACE_ORDER, { channel, externalOrderId: id }, { dedupeKey: `mp-order:${channel}:${id}` });
+        await this.jobs.enqueue(tx, JobType.SYNC_MARKETPLACE_ORDER, { channel, externalOrderId: id }, { dedupeKey: `mp-order:${channel}:${id}`, rerunIfRunning: true });
       }
       for (const r of refunds.filter((x) => x.completed)) {
         await this.jobs.enqueue(

@@ -74,7 +74,10 @@ export class ListingService implements OnModuleInit {
   }
 
   async applyPlan(channel: Channel, actor: string) {
-    return this.prisma.$transaction((tx) => this.applyPlanIn(tx, channel, actor), { timeout: 120_000 });
+    return this.prisma.$transaction(async (tx) => {
+      await lockChannel(tx, channel);
+      return this.applyPlanIn(tx, channel, actor);
+    }, { timeout: 120_000 });
   }
 
   /** Apply the plan inside the caller's transaction (so pin changes and regrouping commit together). */
@@ -96,6 +99,15 @@ export class ListingService implements OnModuleInit {
     await tx.listingVariation.updateMany({ where: { channel }, data: { isActive: false } });
 
     for (const l of plan.listings) {
+      // A listing regrouping archived earlier can come back (same group key). If its
+      // marketplace item was already unlisted, it has to be published again; if the unlist
+      // had not run yet, the item is still live and simply stays.
+      const prior = await tx.listing.findUnique({ where: { channel_groupKey: { channel, groupKey: l.groupKey } }, select: { status: true, externalItemId: true, syncError: true } });
+      const revived = prior?.status === 'ARCHIVED' && prior.externalItemId
+        ? prior.syncError === UNLISTING
+          ? { syncStatus: 'IN_SYNC' as const, syncError: null }
+          : { externalItemId: null, publishedSkus: [], syncStatus: 'PENDING' as const, syncError: null }
+        : {};
       const listing = await tx.listing.upsert({
         where: { channel_groupKey: { channel, groupKey: l.groupKey } },
         create: {
@@ -105,6 +117,7 @@ export class ListingService implements OnModuleInit {
         },
         update: {
           title: l.title, tier1Name: l.tier1Name, tier1Options: l.tier1Options, tier2Name: l.tier2Name, tier2Options: l.tier2Options, status: 'ACTIVE',
+          ...revived,
         },
       });
       keepListingIds.push(listing.id);
@@ -142,8 +155,8 @@ export class ListingService implements OnModuleInit {
     // An archived listing that is live on a marketplace would keep selling there: unlist it.
     const liveArchived = await tx.listing.findMany({ where: { channel, id: { notIn: keepListingIds }, status: { not: 'ARCHIVED' }, externalItemId: { not: null } }, select: { id: true } });
     for (const { id } of liveArchived) {
-      await tx.listing.update({ where: { id }, data: { syncStatus: 'PENDING', syncError: 'Archived by regrouping: being unlisted from the marketplace.' } });
-      await this.jobs.enqueue(tx, JobType.UNLIST_LISTING, { listingId: id }, { dedupeKey: `unlist:${id}` });
+      await tx.listing.update({ where: { id }, data: { syncStatus: 'PENDING', syncError: UNLISTING } });
+      await this.jobs.enqueue(tx, JobType.UNLIST_LISTING, { listingId: id }, { dedupeKey: `unlist:${id}`, rerunIfRunning: true });
     }
     summary.unlisted = liveArchived.length;
     summary.archived = (await tx.listing.updateMany({ where: { channel, id: { notIn: keepListingIds }, status: { not: 'ARCHIVED' } }, data: { status: 'ARCHIVED' } })).count;
@@ -197,6 +210,7 @@ export class ListingService implements OnModuleInit {
   /** Build a listing by hand. It is pinned; the rest of its destination is regrouped in the same transaction. */
   async createManual(channel: Channel, productCodes: string[], title: string | null, actor: string) {
     return this.prisma.$transaction(async (tx) => {
+      await lockChannel(tx, channel);
       const listing = await this.checkPins(tx, channel, productCodes, title);
       const created = await tx.listing.create({
         data: {
@@ -215,8 +229,10 @@ export class ListingService implements OnModuleInit {
   /** Change which products a pinned listing holds; the engine regroups what it lets go. */
   async setPinnedProducts(listingId: string, productCodes: string[], actor: string) {
     return this.prisma.$transaction(async (tx) => {
+      await lockListingChannel(tx, listingId);
       const l = await tx.listing.findUnique({ where: { id: listingId } });
       if (!l) throw new NotFoundError('Listing', listingId);
+      if (l.status !== 'ACTIVE') throw new ConflictError('This listing is archived.');
       if (!l.pinned) throw new ConflictError('Only a pinned listing has hand-picked SKUs. Pin it first.');
       await this.checkPins(tx, l.channel, productCodes, l.titleOverride, listingId);
       await tx.listing.update({ where: { id: l.id }, data: { pinnedProducts: productCodes } });
@@ -229,6 +245,7 @@ export class ListingService implements OnModuleInit {
   /** Freeze an engine listing as it is now, or hand a pinned one back to the engine. */
   async setPinned(listingId: string, pinned: boolean, actor: string) {
     return this.prisma.$transaction(async (tx) => {
+      await lockListingChannel(tx, listingId);
       const l = await tx.listing.findUnique({ where: { id: listingId }, include: { variations: { where: { isActive: true }, include: { providerProduct: { select: { productCode: true } } } } } });
       if (!l) throw new NotFoundError('Listing', listingId);
       if (l.status !== 'ACTIVE') throw new ConflictError('This listing is archived.');
@@ -266,6 +283,17 @@ export class ListingService implements OnModuleInit {
    * item/model ids (needed to push prices and to match orders by model id).
    */
   async publish(channel: 'SHOPEE' | 'LAZADA') {
+    // One publish per channel at a time: two at once would both see a listing without an
+    // item id and create it on the marketplace twice. The lock lives as long as this
+    // transaction; the work itself writes through the normal client.
+    return this.prisma.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext(${`publish:${channel}`})) AS locked`;
+      if (!row?.locked) throw new ConflictError(`Listings are already being published to ${channel}. Try again in a moment.`);
+      return this.publishUnlocked(channel);
+    }, { timeout: 15 * 60_000, maxWait: 10_000 });
+  }
+
+  private async publishUnlocked(channel: 'SHOPEE' | 'LAZADA') {
     const adapter = this.adapters[channel];
     const listings = await this.prisma.listing.findMany({
       where: { channel, status: 'ACTIVE', externalItemId: null },
@@ -289,7 +317,7 @@ export class ListingService implements OnModuleInit {
         });
         published++;
         if (l.titleOverride || l.variations.some((v) => v.delistedAt)) {
-          await this.jobs.enqueue(this.prisma, JobType.PUSH_LISTING_DETAILS, { listingId: l.id }, { dedupeKey: `push-details:${l.id}` });
+          await this.jobs.enqueue(this.prisma, JobType.PUSH_LISTING_DETAILS, { listingId: l.id }, { dedupeKey: `push-details:${l.id}`, rerunIfRunning: true });
         }
       } catch (e) {
         await this.prisma.listing.update({ where: { id: l.id }, data: { syncStatus: 'FAILED', syncError: (e as Error).message.slice(0, 500) } });
@@ -375,14 +403,17 @@ export class ListingService implements OnModuleInit {
     const next = title?.trim() || null;
     const limit = l.channel === 'SHOPEE' ? 120 : 255;
     if (next && next.length > limit) throw new ValidationError(`${l.channel} titles are at most ${limit} characters (this one has ${next.length})`);
+    if (l.status !== 'ACTIVE') throw new ConflictError('This listing is archived.');
+    // Nothing to change: no audit row, no marketplace push.
+    if (next === l.titleOverride) return { id: l.id, title: next ?? l.title, generatedTitle: l.title, renamed: next !== null, changed: false };
     await this.prisma.$transaction(async (tx) => {
       await tx.listing.update({ where: { id: l.id }, data: { titleOverride: next } });
       await tx.auditLog.create({ data: { actor, action: 'listing.rename', entity: 'Listing', entityId: l.id, before: { title: l.titleOverride ?? l.title }, after: { title: next ?? l.title } } });
       if (l.channel !== 'WEBSITE' && l.externalItemId) {
-        await this.jobs.enqueue(tx, JobType.PUSH_LISTING_DETAILS, { listingId: l.id }, { dedupeKey: `push-details:${l.id}` });
+        await this.jobs.enqueue(tx, JobType.PUSH_LISTING_DETAILS, { listingId: l.id }, { dedupeKey: `push-details:${l.id}`, rerunIfRunning: true });
       }
     });
-    return { id: l.id, title: next ?? l.title, generatedTitle: l.title, renamed: next !== null };
+    return { id: l.id, title: next ?? l.title, generatedTitle: l.title, renamed: next !== null, changed: true };
   }
 
   /**
@@ -393,12 +424,13 @@ export class ListingService implements OnModuleInit {
   async setSelling(variationId: string, selling: boolean, actor: string, reason?: string) {
     const v = await this.prisma.listingVariation.findUnique({ where: { id: variationId }, include: { listing: true } });
     if (!v) throw new NotFoundError('Variation', variationId);
+    if (!v.isActive || v.listing.status !== 'ACTIVE') throw new ConflictError(`${v.sellerSku} is not in an active listing.`);
     if ((v.delistedAt === null) === selling) return { id: v.id, sellerSku: v.sellerSku, selling, changed: false };
     await this.prisma.$transaction(async (tx) => {
       await tx.listingVariation.update({ where: { id: v.id }, data: selling ? { delistedAt: null, delistedBy: null } : { delistedAt: new Date(), delistedBy: actor } });
       await tx.auditLog.create({ data: { actor, action: selling ? 'variation.resume' : 'variation.stop', entity: 'ListingVariation', entityId: v.id, after: { sellerSku: v.sellerSku, reason: reason ?? null } } });
       if (v.channel !== 'WEBSITE' && v.listing.externalItemId) {
-        await this.jobs.enqueue(tx, JobType.PUSH_LISTING_DETAILS, { listingId: v.listingId }, { dedupeKey: `push-details:${v.listingId}` });
+        await this.jobs.enqueue(tx, JobType.PUSH_LISTING_DETAILS, { listingId: v.listingId }, { dedupeKey: `push-details:${v.listingId}`, rerunIfRunning: true });
       }
     });
     return { id: v.id, sellerSku: v.sellerSku, selling, changed: true };
@@ -570,3 +602,15 @@ function toNormalized(p: {
 const DRAFT_KEY = 'draft';
 const RESHAPED = 'SKUs changed by regrouping since it was published: update the item’s variations on the marketplace.';
 const bySortKey = (a: PlannedListing, b: PlannedListing) => a.sortKey[0] - b.sortKey[0] || a.sortKey[1] - b.sortKey[1];
+
+/** Serialise everything that regroups one channel's listings (apply, create, edit, pin, unpin). */
+async function lockChannel(tx: Tx, channel: Channel): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`listings:${channel}`}))`;
+}
+async function lockListingChannel(tx: Tx, listingId: string): Promise<void> {
+  const l = await tx.listing.findUnique({ where: { id: listingId }, select: { channel: true } });
+  if (l) await lockChannel(tx, l.channel);
+}
+
+/** syncError of an archived listing whose marketplace item is waiting to be unlisted. */
+const UNLISTING = 'Archived by regrouping: being unlisted from the marketplace.';

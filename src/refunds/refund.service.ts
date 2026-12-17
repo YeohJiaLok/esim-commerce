@@ -61,9 +61,10 @@ export class RefundService {
         }
         if (chosen.length === 0) throw new ValidationError('Nothing left to refund on this order');
 
+        const paid = await this.paidPerUnit(tx, orderId, order.buyerPaidMyr);
         const lines = chosen.map((u) => {
           const usage = classifyUsage(u);
-          const s = suggestBuyerRefund(u, usage);
+          const s = suggestBuyerRefund(u, usage, new Date(), paid.get(u.id));
           return { unitId: u.id, usageAtRefund: usage, buyerRefundMyr: s.amount, providerCreditStatus: creditStatusFor(usage), note: s.rationale };
         });
         return tx.refund.create({
@@ -91,6 +92,17 @@ export class RefundService {
     }
   }
 
+  /**
+   * What the buyer actually paid for each unit of a website order: the amount paid spread
+   * over the units by list price, as the ledger spreads the discount. With no discount it
+   * is the list price.
+   */
+  private async paidPerUnit(tx: Tx, orderId: string, buyerPaidMyr: Decimal): Promise<Map<string, Decimal>> {
+    const units = await tx.esimUnit.findMany({ where: { orderId }, include: { orderItem: { select: { unitPriceMyr: true } } }, orderBy: { channelOrderNo: 'asc' } });
+    const shares = allocate(buyerPaidMyr, units.map((u) => u.orderItem.unitPriceMyr));
+    return new Map(units.map((u, i) => [u.id, Decimal.min(shares[i]!, u.orderItem.unitPriceMyr)]));
+  }
+
   /** Admin approves (optionally adjusting per-unit buyer amounts) or rejects a website refund. */
   async decide(refundId: string, input: { approve: boolean; lines?: { lineId: string; buyerRefundMyr: string }[]; note?: string }, actor: string) {
     return this.prisma.$transaction(async (tx) => {
@@ -114,12 +126,15 @@ export class RefundService {
         return tx.refund.findUniqueOrThrow({ where: { id: refundId } });
       }
 
+      // A unit's refund can never exceed what the buyer paid for it (after any discount).
+      const paid = await this.paidPerUnit(tx, refund.orderId, refund.order.buyerPaidMyr);
       const overrides = new Map((input.lines ?? []).map((l) => [l.lineId, toSen(l.buyerRefundMyr)]));
       for (const [lineId, amount] of overrides) {
         const line = refund.lines.find((l) => l.id === lineId);
         if (!line) throw new ValidationError(`Line ${lineId} is not part of refund ${refundId}`);
-        if (amount.isNegative() || amount.greaterThan(line.unit.orderItem.unitPriceMyr)) {
-          throw new ValidationError(`Buyer refund for ${line.unit.channelOrderNo} must be between 0 and ${line.unit.orderItem.unitPriceMyr.toFixed(2)}`);
+        const max = paid.get(line.unitId) ?? line.unit.orderItem.unitPriceMyr;
+        if (amount.isNegative() || amount.greaterThan(max)) {
+          throw new ValidationError(`Buyer refund for ${line.unit.channelOrderNo} must be between 0 and ${max.toFixed(2)} (what the buyer paid for it)`);
         }
       }
       let total = dec(0);
@@ -193,7 +208,7 @@ export class RefundService {
         }
         if (units.length === 0) this.logger.warn(`${n.channel} refund ${n.externalRefundId}: no refundable units left on ${order.orderNumber}`);
         await recomputeOrderStatus(tx, order.id);
-        await this.jobs.enqueue(tx, JobType.SYNC_SETTLEMENT, { orderId: order.id }, { dedupeKey: `settlement:${order.id}`, maxAttempts: 40 });
+        await this.jobs.enqueue(tx, JobType.SYNC_SETTLEMENT, { orderId: order.id }, { dedupeKey: `settlement:${order.id}`, rerunIfRunning: true, maxAttempts: 40 });
         this.logger.log(`${n.channel} refund ${n.externalRefundId}: ${units.length} eSIM(s) revoked on ${order.orderNumber}`);
         return { refundId: refund.id, created: true };
       });
@@ -331,8 +346,9 @@ function creditStatusFor(usage: UsageAtRefund): ProviderCreditStatus {
  *  - day pass in use -> unused whole days, pro rata
  *  - data plan in use, used up, expired, unknown -> 0 (admin decides, e.g. from usage)
  */
-export function suggestBuyerRefund(u: UnitForRefund, usage: UsageAtRefund, now = new Date()): { amount: Decimal; rationale: string } {
-  const price = u.orderItem.unitPriceMyr;
+/** `paidMyr`: what the buyer paid for this unit (after discounts); defaults to the list price. */
+export function suggestBuyerRefund(u: UnitForRefund, usage: UsageAtRefund, now = new Date(), paidMyr?: Decimal): { amount: Decimal; rationale: string } {
+  const price = paidMyr ?? u.orderItem.unitPriceMyr;
   switch (usage) {
     case 'NOT_PURCHASED':
     case 'NOT_INSTALLED':

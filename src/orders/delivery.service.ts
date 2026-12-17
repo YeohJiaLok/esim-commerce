@@ -75,7 +75,7 @@ export class DeliveryService implements OnModuleInit {
     if (order.channel === 'WEBSITE') return;
     await this.adapters[order.channel].markFulfilled(order.externalOrderId);
     await this.prisma.$transaction((tx) =>
-      this.jobs.enqueue(tx, JobType.SYNC_SETTLEMENT, { orderId }, { dedupeKey: `settlement:${orderId}`, maxAttempts: 40 }),
+      this.jobs.enqueue(tx, JobType.SYNC_SETTLEMENT, { orderId }, { dedupeKey: `settlement:${orderId}`, rerunIfRunning: true, maxAttempts: 40 }),
     );
   }
 }

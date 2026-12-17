@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>eSIM Commerce · Console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f6fed'/%3E%3Cpath d='M11 7h7l5 5v12a1 1 0 0 1-1 1H11a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z' fill='none' stroke='white' stroke-width='2'/%3E%3Crect x='13' y='15' width='6' height='6' rx='1' fill='white'/%3E%3C/svg%3E">
 <style>
   /* Data colours: the dataviz reference palette (validated: adjacent CVD ΔE ≥ 11.8 light / 10.1 dark).
      Chrome colours: neutral greys, one accent, four reserved status colours. */
@@ -439,7 +440,7 @@
   <form method="dialog">
     <div class="dlg-h"><span class="dlg-ic" data-icon="edit"></span><div><h2 id="ask-t"></h2><p id="ask-d"></p></div></div>
     <div class="dlg-b"><label class="field"><span id="ask-l"></span><textarea id="ask-v" rows="3" required></textarea></label></div>
-    <div class="dlg-f"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok" id="ask-ok"></button></div>
+    <div class="dlg-f"><button class="btn" type="button" data-close>Cancel</button><button class="btn primary" value="ok" id="ask-ok"></button></div>
   </form>
 </dialog>
 
@@ -518,7 +519,7 @@ const cntMoney = (v) => (Number(v) < 0 ? `<span class="neg">${cnt(v, 'rm')}</spa
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 function countUp(root) {
   if (REDUCED.matches) return;
-  $$('[data-n]', root).forEach((el) => {
+  $$('[data-n][data-f]', root).forEach((el) => {
     const target = Number(el.dataset.n), fmt = FMT[el.dataset.f], t0 = performance.now(), dur = 750;
     if (!target) return;
     const tick = (t) => {
@@ -547,14 +548,18 @@ function toast(message, kind = 'info') {
 }
 
 /** Resolves with the trimmed text, '' when allowEmpty and left empty, or null when cancelled. */
-// A dialog's Cancel button is a submit button (value="cancel"), so the save handlers in
-// form.onsubmit would run on Cancel too. Catch it first, on the way down, and just close.
+// Cancel / Back / Close buttons are type="button" with data-close: they can never submit a form,
+// so no save handler runs on them, and Enter in a field submits the primary button, not Cancel.
+// The submit guard is a second line of defence in case a cancel button is ever written as a submit.
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-close]');
+  if (b) b.closest('dialog')?.close('cancel');
+});
 document.addEventListener('submit', (ev) => {
-  if (ev.submitter?.value !== 'cancel') return;
+  if (ev.submitter?.value !== 'cancel' && !ev.submitter?.hasAttribute('data-close')) return;
   ev.preventDefault();
   ev.stopPropagation();
-  const dlg = ev.target.closest('dialog');
-  if (dlg) dlg.close('cancel');
+  ev.target.closest('dialog')?.close('cancel');
 }, true);
 
 function ask({ title, text, label, confirm, value = '', allowEmpty = false }) {
@@ -920,7 +925,7 @@ function renderBucket(host, b, maxRatio, policy, rerender) {
   const ratioMeter = (r) => maxRatio
     ? `<span class="meter" title="Highest price ÷ lowest price, against the ${maxRatio}× limit"><span class="t"><span class="f${r > maxRatio ? ' over' : ''}" style="width:${Math.min(100, (r / maxRatio) * 100)}%"></span></span><span class="num">${r.toFixed(2)}×</span></span>`
     : `<span class="num">${r.toFixed(2)}×</span>`;
-  const act = (name, icon, label, n) => `<button class="btn ghost icon-btn sm" type="button" data-act="${name}" data-n="${n}" title="${esc(label)}" aria-label="${esc(label)}">${ic(icon)}</button>`;
+  const act = (name, icon, label, n) => `<button class="btn ghost icon-btn sm" type="button" data-act="${name}" data-ln="${n}" title="${esc(label)}" aria-label="${esc(label)}">${ic(icon)}</button>`;
   const savedLegend = () => `<table class="tbl legend"><thead><tr><th></th><th>Listing title</th><th class="r">SKUs</th><th class="r">Price range</th><th class="r">${maxRatio ? `Price ratio · limit ${maxRatio}×` : 'Price ratio'}</th><th class="act"></th></tr></thead><tbody>${b.listings.map((l) => {
     const tags = [
       l.manual ? badge('Built by hand', 'accent') : l.pinned ? badge('Pinned', 'accent') : '',
@@ -1056,7 +1061,7 @@ function renderBucket(host, b, maxRatio, policy, rerender) {
       if (cell) return edit(cellsById[Number(cell.dataset.i)]);
       if (e.target.closest('#compose')) return startCompose(b, null, rerender);
       const a = e.target.closest('[data-act]');
-      if (a) listingAction(a.dataset.act, b.listings[Number(a.dataset.n) - 1], b, rerender);
+      if (a) listingAction(a.dataset.act, b.listings[Number(a.dataset.ln) - 1], b, rerender);
     };
     host.onkeydown = (e) => { const t = e.target.closest('.c.edit'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); edit(cellsById[Number(t.dataset.i)]); } };
     return;
@@ -1134,7 +1139,7 @@ function confirmCompose(b, rerender) {
         <div><span>Price range</span><b>${rm(d.listing.minPriceMyr).replace('RM ', '')}–${rm(d.listing.maxPriceMyr).replace('RM ', '')}</b></div>
         <div><span>Price ratio</span><b>${Number(d.listing.priceRatio).toFixed(2)}×</b></div>
       </div>
-      ${editing ? '' : `<label class="field"><span>Listing title <em id="cc-n" class="muted"></em></span><input id="cc-title" maxlength="${limit}" value="${esc(d.listing.generatedTitle)}"></label>
+      ${editing ? '' : `<label class="field"><span>Listing title <em id="cc-n" class="muted"></em></span><input id="cc-title" required minlength="5" maxlength="${limit}" value="${esc(d.listing.generatedTitle)}"></label>
       <div class="ed-note" style="margin-top:6px">Generated from the SKUs. Write your own for search; regrouping never changes it.</div>`}
       <div class="impact">
         <div class="imp"><span class="imp-ic">${ic('pin')}</span><div><b>${editing ? 'Stays pinned' : 'Pinned'}</b><span>The engine keeps exactly these ${d.listing.skus} SKUs together.</span></div></div>
@@ -1143,7 +1148,7 @@ function confirmCompose(b, rerender) {
       </div>
       <div class="field-err" id="cc-err"></div>
     </div>
-    <div class="dlg-f"><span class="grow"></span><button class="btn" value="cancel" formnovalidate>Back</button><button class="btn primary" type="submit" id="cc-go">${editing ? 'Save SKUs' : 'Create listing'}</button></div>`;
+    <div class="dlg-f"><span class="grow"></span><button class="btn" type="button" data-close>Back</button><button class="btn primary" type="submit" id="cc-go">${editing ? 'Save SKUs' : 'Create listing'}</button></div>`;
   const title = $('#cc-title', form), count = () => { if (title) $('#cc-n', form).textContent = `${title.value.trim().length}/${limit}`; };
   if (title) { title.oninput = count; count(); }
   form.onsubmit = async (ev) => {
@@ -1180,7 +1185,7 @@ function confirmBox({ title, text, confirm, icon = 'alert', danger = false }) {
   const dlg = $('#edlg'), form = $('#ed-f');
   form.onsubmit = null;
   form.innerHTML = `<div class="dlg-h"><span class="dlg-ic${danger ? ' danger' : ''}">${ic(icon)}</span><div><h2 id="ed-t">${esc(title)}</h2><p>${text}</p></div></div>
-    <div class="dlg-f"><span class="grow"></span><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" value="ok">${esc(confirm)}</button></div>`;
+    <div class="dlg-f"><span class="grow"></span><button class="btn" type="button" data-close>Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" value="ok">${esc(confirm)}</button></div>`;
   dlg.returnValue = '';
   dlg.showModal();
   return new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true }));
@@ -1275,12 +1280,16 @@ function openSku(s) {
       <button class="btn" type="button" id="ed-sale">${s.onSale === false ? `${ic('play')}Resume selling` : `${ic('pause')}Stop selling…`}</button>
       <span class="grow"></span>
       ${s.overridden ? '<button class="btn" type="button" id="ed-clear">Use rule price</button>' : ''}
-      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn" type="button" data-close>Cancel</button>
       <button class="btn primary" type="submit" id="ed-save">Save price</button>
     </div>`;
   const input = $('#ed-p', form), pv = $('#ed-pv', form), ackl = $('#ed-ackl', form), ack = $('#ed-ack', form), err = $('#ed-err', form);
+  const save = $('#ed-save', form);
   const preview = () => {
     const p = Number(input.value);
+    // Save only when the price differs from what is saved: opening and closing never "pins" a price.
+    save.disabled = !(p > 0) || p.toFixed(2) === price0.toFixed(2);
+    save.title = save.disabled && p > 0 ? 'Type a different price to save' : '';
     if (!(p > 0)) { pv.className = 'ed-preview'; pv.textContent = 'Enter a price above zero.'; ackl.hidden = true; return; }
     const profit = p * (1 - fee / 100) - cost, below = p < be;
     pv.className = `ed-preview ${below ? 'bad' : 'ok'}`;
@@ -1343,6 +1352,7 @@ async function renameListing(l) {
   if (title === null) return;
   try {
     const r = await api(`/admin/listings/${l.id}`, { method: 'PATCH', body: JSON.stringify({ title: title || null }) });
+    if (r.changed === false) return toast('Title unchanged', 'info');
     after(r.renamed ? 'Listing renamed' : 'Generated title restored');
   } catch (e) { toast(e.message, 'crit'); }
 }
@@ -1353,7 +1363,7 @@ async function openRegroup(data) {
   const unpublished = data.buckets.flatMap((b) => b.listings).filter((l) => !l.published).length;
   form.innerHTML = `<div class="dlg-h"><span class="dlg-ic">${ic('layers')}</span><div><h2 id="ed-t">Regroup ${esc(ch(c))} listings</h2><p>Runs the grouping engine on today’s catalogue and prices, and shows what would change before anything is saved.</p></div></div>
     <div class="dlg-b" id="rg-b"><div class="sk" style="height:64px;margin-bottom:10px"></div><div class="sk" style="height:120px"></div></div>
-    <div class="dlg-f">${market ? `<button class="btn" type="button" id="rg-pub"${unpublished ? '' : ' disabled'} title="${unpublished ? `${unpublished} listing(s) not on ${esc(ch(c))} yet` : 'Every listing is already published'}">${ic('upload')}Publish ${unpublished ? `${unpublished} new` : ''}</button>` : ''}<span class="grow"></span><button class="btn" value="cancel" formnovalidate>Close</button><button class="btn primary" type="button" id="rg-apply" disabled>Apply changes</button></div>`;
+    <div class="dlg-f">${market ? `<button class="btn" type="button" id="rg-pub"${unpublished ? '' : ' disabled'} title="${unpublished ? `${unpublished} listing(s) not on ${esc(ch(c))} yet` : 'Every listing is already published'}">${ic('upload')}Publish ${unpublished ? `${unpublished} new` : ''}</button>` : ''}<span class="grow"></span><button class="btn" type="button" data-close>Close</button><button class="btn primary" type="button" id="rg-apply" disabled>Apply changes</button></div>`;
   dlg.returnValue = '';
   dlg.showModal();
   const pub = $('#rg-pub', form);
@@ -1362,11 +1372,13 @@ async function openRegroup(data) {
     try { const r = await api('/admin/listings/publish', { method: 'POST', body: JSON.stringify({ channel: c }) }); dlg.close(); after(`Published ${r.published} listing(s) on ${ch(c)}${r.pending ? `, ${r.pending} failed` : ''}`); }
     catch (e) { toast(e.message, 'crit'); pub.disabled = false; }
   };
+  const body = $('#rg-b', form), mine = () => dlg.open && form.contains(body);
   let p;
-  try { p = await api(`/admin/listings/preview?channel=${c}`); } catch (e) { $('#rg-b', form).innerHTML = `<div class="alert crit">${ic('alert')}<div><b>Could not build the plan</b><div>${esc(e.message)}</div></div></div>`; return; }
+  try { p = await api(`/admin/listings/preview?channel=${c}`); } catch (e) { if (mine()) body.innerHTML = `<div class="alert crit">${ic('alert')}<div><b>Could not build the plan</b><div>${esc(e.message)}</div></div></div>`; return; }
+  if (!mine()) return; // closed, or another dialog opened while the plan was loading
   const changes = p.listings.new.length + p.listings.changed.length + p.listings.archived.length + p.skus.added + p.skus.moved + p.skus.removed;
   const list = (title, rows, tone) => rows.length ? `<div class="hint">${esc(title)}</div><ul class="diff-list">${rows.map((l) => `<li><span>${esc(l.title)}</span>${badge(`${l.skus} SKUs`, tone)}</li>`).join('')}</ul>` : '';
-  $('#rg-b', form).innerHTML = `
+  body.innerHTML = `
     ${!p.valid ? `<div class="alert crit">${ic('alert')}<div><b>The plan breaks ${esc(ch(c))} limits</b><div>${esc(p.violations.map((v) => v.message ?? JSON.stringify(v)).join('; '))}</div></div></div>`
       : changes === 0 ? `<div class="alert good">${ic('check')}<div><b>Already up to date</b><div>The saved listings match today’s catalogue: ${int(p.listings.planned)} listings, ${int(p.skus.planned)} SKUs. Nothing to apply.</div></div></div>`
       : `<div class="alert warn">${ic('info')}<div><b>${int(changes)} change${changes > 1 ? 's' : ''} to apply</b><div>Seller SKUs never change, so open orders still match. Archived listings are kept for order history.</div></div></div>`}
@@ -1562,8 +1574,8 @@ async function renderSafeguards(el, live) {
     openSku({ ...l, sku: l.sellerSku, label: l.listing, listing: '', onSale: true });
   }));
   $$('[data-retry]', el).forEach((b) => (b.onclick = () => busy(b, async () => {
-    await api(`/admin/jobs/${b.dataset.retry}/retry`, { method: 'POST' });
-    toast('Job queued again; it runs within seconds', 'good');
+    const r = await api(`/admin/jobs/${b.dataset.retry}/retry`, { method: 'POST' });
+    toast(r.status === 'SUPERSEDED' ? 'A newer job already does this work; it runs within seconds' : 'Job queued again; it runs within seconds', 'good');
     setTimeout(again, 2500);
   })));
   $$('[data-resolve]', el).forEach((b) => (b.onclick = async () => {

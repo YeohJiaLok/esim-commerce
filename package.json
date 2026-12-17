@@ -23,7 +23,8 @@
     "test:integration": "vitest run test/integration",
     "test:stress": "STRESS_ORDERS=1000 vitest run test/stress --silent=false",
     "lint": "eslint .",
-    "listings:doc": "tsx scripts/print-listings.ts --variations > docs/LISTINGS.md"
+    "listings:doc": "tsx scripts/print-listings.ts --variations > docs/LISTINGS.md",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
@@ -45,6 +46,7 @@
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",
     "@nestjs/testing": "^12.6.3",
+    "@playwright/test": "^1.66.0",
     "@swc/core": "^1.16.30",
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.5",

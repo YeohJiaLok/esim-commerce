@@ -22,5 +22,5 @@
     "forceConsistentCasingInFileNames": true,
     "useDefineForClassFields": false
   },
-  "include": ["src", "scripts", "test", "prisma.config.ts", "vitest.config.ts"]
+  "include": ["src", "scripts", "test", "e2e", "prisma.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

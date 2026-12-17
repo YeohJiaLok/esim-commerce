@@ -5,7 +5,8 @@ A TypeScript backend that sells an upstream provider's eSIMs on three channels. 
 ```
 npm run listings                # print the listing grouping for every channel (no database needed)
 npm run setup                   # build, migrate, seed, then a narrated walkthrough of every scenario in the brief
-npm test                        # 132 tests: unit, property-based, integration, concurrency (real Postgres)
+npm test                        # 146 tests: unit, property-based, integration, concurrency (real Postgres)
+npm run test:e2e                # 11 browser tests: clicks through the console, checks what was saved
 npm run test:stress             # 1,000 orders x2 on 4 app instances: exactly one eSIM per unit
 ```
 
@@ -244,7 +245,8 @@ erDiagram
 | `Refund (channel, externalRefundId)` unique | Recording the same marketplace return twice |
 | `InboundEvent (source, dedupeKey)` unique | Processing the same webhook twice |
 | `LedgerEntry.sourceRef` unique | Posting the same money twice |
-| `Job` partial unique `(dedupeKey) WHERE status IN (PENDING, RUNNING)` | Duplicate queued work |
+| `Job` partial unique `(dedupeKey) WHERE status IN (PENDING, RUNNING)` | Duplicate queued work. Jobs that sync current state (price and detail pushes, unlisting, settlement) are marked `rerunRequested` when asked for again while running, so a change made mid-push is never dropped; purchases are never repeated |
+| `pg_advisory_xact_lock` per channel | Two regroups, creates or publishes at once (a marketplace item created twice) |
 | `ListingVariation` partial unique `(listingId, tier1, tier2) WHERE isActive` | Two SKUs in one tier slot (only among active ones, so a re-plan can move SKUs) |
 | `CHECK` constraints | Negative prices, quantities, refunds or credits |
 
@@ -460,7 +462,7 @@ Colours come from a palette that was checked with a validator for colour-blind s
   State metrics are read from Postgres at scrape time, so every instance reports the same truth.
 - **Ops alerts** ([`ops-alerts.ts`](src/safeguards/ops-alerts.ts)): structured `alert=<code>` log lines, ready for a log-based alert rule, and stored in `OpsAlert`, so the console shows alerts from every process (API, workers, scripts). A job that gives up raises `JOB_DEAD`.
 - **Dead jobs** can be retried (`POST /admin/jobs/:id/retry`, audited). A marketplace rejecting a value (Shopee's per-model `failure_list`) is a permanent error: the job is parked at once instead of retrying ten times.
-- **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): type-check, lint, all tests against a Postgres service on Node 22 and 24, the 1,000-order stress test and the build.
+- **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): type-check, lint, all tests against a Postgres service on Node 22 and 24, the 1,000-order stress test and the build. A second job builds the app, loads the demo into a fresh database and runs the browser tests in Chromium.
 
 ## 11. API
 
@@ -514,10 +516,11 @@ npm test                 # everything (needs the database from docker compose)
 npm run test:unit        # no database
 npm run test:integration
 npm run test:stress      # 1,000 orders on 4 instances (§10.3)
+npm run build && npm run test:e2e   # the console in a real browser (Playwright)
 npm run typecheck && npm run lint
 ```
 
-**132 tests in 14 files.** Integration tests boot the *real* Nest application against a real PostgreSQL database (`esim_test`), with the provider and marketplaces replaced by in-process fakes. The fakes return the platforms' own payload shapes and record what we send them, so the real adapter mapping code is exercised. The job worker is off in tests; each test runs jobs and delivers provider webhooks explicitly, so every step is visible and deterministic.
+**146 tests in 15 files, plus 11 browser tests.** Integration tests boot the *real* Nest application against a real PostgreSQL database (`esim_test`), with the provider and marketplaces replaced by in-process fakes. The fakes return the platforms' own payload shapes and record what we send them, so the real adapter mapping code is exercised. The job worker is off in tests; each test runs jobs and delivers provider webhooks explicitly, so every step is visible and deterministic.
 
 | Area | What is covered |
 |---|---|
@@ -532,6 +535,8 @@ npm run typecheck && npm run lint
 | Safeguards (integration) | 4010 pauses all purchasing after one provider call, waiting purchases keep their attempts, and a top-up resumes and delivers everything; low-balance warning fires once and re-arms; manual resume audited; break-even refusal, acknowledged loss, leak report; a loss-making Shopee markup refused with nothing written; reconciliation finds each of 5 planted discrepancies once with the money at stake, finds nothing on clean data, resolves with audit |
 | Console editing (integration) | A Shopee price refused during a Flash Sale becomes one dead job (no pointless retries) with a `JOB_DEAD` alert, and an admin retry pushes it once the sale ends; alerts are read from the database; a cost rise that strands an admin price is listed below break-even and alerted; a renamed listing keeps its title across regrouping and reaches Shopee; a SKU taken off sale gets stock 0 on Shopee and is refused by website checkout until resumed; the preview of an unchanged catalogue is empty |
 | Manual listings (integration) | Dry run writes nothing; create pins the listing, regroups the rest, re-applying is a no-op and publishing works, with every product still listed once; a 60-SKU, 79× selection is refused with both rules named and nothing written; a product in another pinned listing is refused; edit SKUs then delete returns them to the engine; an engine listing can be pinned and unpinned but not deleted (409); a live item replaced by a regroup is unlisted on Shopee; a reshaped live item is flagged and the flag clears when its SKUs return |
+| System safety (integration) | Found in a whole-system review, each pinned by a test. A price changed while the previous push to Shopee is running still reaches Shopee (the running job runs once more), while a purchase asked for again is never repeated. Retrying a dead job that a newer job covers marks it superseded instead of failing. A discounted website order never refunds more than the buyer paid. Two publishes at once create each marketplace item once (fails without the lock). Two hand-built listings over the same SKUs at once give one listing and one refusal, not a server error. A listing that regrouping brings back after its item was unlisted is published again, not left dead. Requests that change nothing (the same price, the same title, the same pricing rule) write no audit row, price change or marketplace job. A pricing rule that would price eSIMs at RM 0 is refused |
+| Console in a browser (Playwright, `e2e/`) | The real server on its own database with the demo data, driven like an admin. In every dialog, **Cancel, Back, Close and Escape save nothing**, checked against the API after each click. Enter saves; Save stays disabled until the price changes; a price below break-even needs the box ticked; stop and resume selling; rename and restore; pin and unpin; build a listing by clicking and by dragging, then delete it; regroup closes without applying; resolve a discrepancy; "Fix price…". Every page, channel and view loads with no script or console error. Shown to fail on the console version that saved on Cancel |
 | Operations (integration) | Every registered route appears in the OpenAPI document; request schemas come from the validators; docs served without a CDN and without path traversal; grid places all 570 products exactly once; console served with CSP; metrics in Prometheus format |
 | Properties (unit, fast-check) | See §10.3 |
 | Concurrency (stress) | See §10.3 |
